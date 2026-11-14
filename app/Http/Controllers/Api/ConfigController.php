@@ -110,10 +110,14 @@ class ConfigController extends Controller
             "success" => true,
             "app" => [
                 "name" => "MovieCat",
-                "version" => "1.0.0",
-                "minVersion" => AppSetting::get("min_app_version", "1.0.0"),
-                "forceUpdate" => AppSetting::get("force_update", false),
-                "maintenance" => AppSetting::get("maintenance_mode", false),
+                "version" => (string)AppSetting::get("latest_app_version", "1.0.2"),
+                "versionCode" => (int)AppSetting::get("latest_version_code", (int)AppSetting::get("min_version_code", 1)),
+                "minVersion" => (string)AppSetting::get("min_app_version", "1.0.0"),
+                "minVersionCode" => (int)AppSetting::get("min_version_code", 1),
+                "forceUpdate" => (bool)AppSetting::get("force_update", false),
+                "updateUrl" => (string)AppSetting::get("app_update_url", "https://moviecat.djstube.com"),
+                "maintenance" => (bool)AppSetting::get("maintenance_mode", false),
+                "maintenanceMessage" => (string)AppSetting::get("maintenance_message", "We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly."),
             ],
             "ads" => [
                 "enabled" => (bool)AppSetting::get("ads_enabled", true),

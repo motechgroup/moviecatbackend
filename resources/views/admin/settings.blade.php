@@ -271,26 +271,52 @@
         <div class="glass-panel p-6 sm:p-7 rounded-3xl space-y-4">
             <h2 class="text-base font-bold text-white flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-                App Version & System Mode
+                App Version, Version Code & System Maintenance Mode
             </h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Minimum Supported App Version</label>
-                    <input type="text" name="min_app_version" value="{{ $settings['min_app_version'] }}" placeholder="1.0.0" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Latest App Version (Semantic)</label>
+                    <input type="text" name="latest_app_version" value="{{ $settings['latest_app_version'] ?? '1.0.2' }}" placeholder="1.0.2" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
                 </div>
-                <div class="flex items-end">
-                    <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer pb-2">
-                        <input type="checkbox" name="force_update" value="1" {{ ($settings['force_update'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-[#FF2E4C] rounded">
-                        <span>Force update on outdated versions</span>
-                    </label>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Latest Version Code (Build Number)</label>
+                    <input type="number" name="latest_version_code" value="{{ $settings['latest_version_code'] ?? '2' }}" placeholder="2" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-white/5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Minimum Supported Version (Semantic)</label>
+                    <input type="text" name="min_app_version" value="{{ $settings['min_app_version'] ?? '1.0.0' }}" placeholder="1.0.0" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Minimum Required Version Code (Build)</label>
+                    <input type="number" name="min_version_code" value="{{ $settings['min_version_code'] ?? '1' }}" placeholder="1" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
+                </div>
+            </div>
+
+            <div class="pt-2">
+                <label class="block text-xs font-semibold text-slate-300 mb-1">APK / Update Download URL</label>
+                <input type="url" name="app_update_url" value="{{ $settings['app_update_url'] ?? 'https://moviecat.djstube.com' }}" placeholder="https://moviecat.djstube.com" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-[#FF2E4C]">
+            </div>
+
+            <div class="pt-2">
+                <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer">
+                    <input type="checkbox" name="force_update" value="1" {{ ($settings['force_update'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-[#FF2E4C] rounded">
+                    <span class="font-bold text-white">Force Update (Blocks app access if installed version or version code is lower than required)</span>
+                </label>
+            </div>
+
+            <div class="pt-3 border-t border-white/5 space-y-3">
                 <label class="flex items-center gap-2.5 text-xs text-rose-300 cursor-pointer">
                     <input type="checkbox" name="maintenance_mode" value="1" {{ ($settings['maintenance_mode'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-rose-500 rounded">
-                    <span>Enable Maintenance Mode (Restricts app access with maintenance notice)</span>
+                    <span class="font-bold text-rose-400">Enable Maintenance Mode (Restricts mobile app access with maintenance notice screen)</span>
                 </label>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Custom Maintenance Notice Message</label>
+                    <textarea name="maintenance_message" rows="2" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-rose-500" placeholder="We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly.">{{ $settings['maintenance_message'] ?? 'We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly.' }}</textarea>
+                </div>
             </div>
         </div>
 

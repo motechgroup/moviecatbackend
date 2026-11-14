@@ -1661,9 +1661,14 @@ class DashboardController extends Controller
             'app_color_theme' => (string)AppSetting::get('app_color_theme', 'default'),
             'announcement_active' => (bool)AppSetting::get('announcement_active', true),
             'announcement_text' => AppSetting::get('announcement_text', 'MovieCat v1.0 is live! Seamless streaming & bulk downloads enabled.'),
+            'latest_app_version' => AppSetting::get('latest_app_version', '1.0.2'),
+            'latest_version_code' => AppSetting::get('latest_version_code', '2'),
             'min_app_version' => AppSetting::get('min_app_version', '1.0.0'),
+            'min_version_code' => AppSetting::get('min_version_code', '1'),
+            'app_update_url' => AppSetting::get('app_update_url', 'https://moviecat.djstube.com'),
             'force_update' => (bool)AppSetting::get('force_update', false),
             'maintenance_mode' => (bool)AppSetting::get('maintenance_mode', false),
+            'maintenance_message' => AppSetting::get('maintenance_message', 'We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly.'),
             'feature_downloads_enabled' => (bool)AppSetting::get('feature_downloads_enabled', true),
             'feature_bulk_download' => (bool)AppSetting::get('feature_bulk_download', true),
             'feature_similar_series' => (bool)AppSetting::get('feature_similar_series', true),
@@ -1722,8 +1727,14 @@ class DashboardController extends Controller
         }
 
         AppSetting::set('announcement_active', (bool)$request->has('announcement_active'), 'general');
+        if ($request->filled('latest_app_version')) AppSetting::set('latest_app_version', trim($request->input('latest_app_version')), 'version');
+        if ($request->filled('latest_version_code')) AppSetting::set('latest_version_code', trim($request->input('latest_version_code')), 'version');
+        if ($request->filled('min_app_version')) AppSetting::set('min_app_version', trim($request->input('min_app_version')), 'version');
+        if ($request->filled('min_version_code')) AppSetting::set('min_version_code', trim($request->input('min_version_code')), 'version');
+        if ($request->filled('app_update_url')) AppSetting::set('app_update_url', trim($request->input('app_update_url')), 'version');
         AppSetting::set('force_update', (bool)$request->has('force_update'), 'general');
         AppSetting::set('maintenance_mode', (bool)$request->has('maintenance_mode'), 'general');
+        if ($request->filled('maintenance_message')) AppSetting::set('maintenance_message', trim($request->input('maintenance_message')), 'general');
         AppSetting::set('feature_downloads_enabled', (bool)$request->has('feature_downloads_enabled'), 'features');
         AppSetting::set('feature_bulk_download', (bool)$request->has('feature_bulk_download'), 'features');
         AppSetting::set('feature_similar_series', (bool)$request->has('feature_similar_series'), 'features');
