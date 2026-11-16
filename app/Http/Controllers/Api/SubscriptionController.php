@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -44,6 +45,13 @@ class SubscriptionController extends Controller
         $enabled = (bool)AppSetting::get("vault_subscription_enabled", false);
         $activeSub = Subscription::getActiveFor($deviceId, $username);
 
+        // Pre-warm M-Pesa Daraja OAuth token after response is sent if user is not active yet
+        if ($enabled && !$activeSub && (bool)AppSetting::get("gateway_mpesa_enabled", true)) {
+            $this->flushResponseAndRun(function () {
+                $this->prewarmMpesaToken();
+            });
+        }
+
         return response()->json([
             "success" => true,
             "vault_subscription_enabled" => $enabled,
@@ -52,6 +60,67 @@ class SubscriptionController extends Controller
             "package_id" => $activeSub ? $activeSub->package_id : null,
             "reference" => $activeSub ? $activeSub->reference : null,
         ]);
+    }
+
+    /**
+     * Flushes the HTTP response to the mobile client immediately before running a background callback
+     */
+    private function flushResponseAndRun(callable $callback): void
+    {
+        app()->terminating(function () use ($callback) {
+            try {
+                @ignore_user_abort(true);
+                if (function_exists('fastcgi_finish_request')) {
+                    @fastcgi_finish_request();
+                } elseif (function_exists('litespeed_finish_request')) {
+                    @litespeed_finish_request();
+                } else {
+                    while (ob_get_level() > 0) {
+                        @ob_end_flush();
+                    }
+                    @flush();
+                }
+            } catch (Throwable) {}
+
+            try {
+                $callback();
+            } catch (Throwable) {}
+        });
+    }
+
+    /**
+     * Pre-warms Safaricom Daraja OAuth token in cache so STK Push initiation is instant
+     */
+    public function prewarmMpesaToken(): void
+    {
+        try {
+            $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
+            $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
+            if (empty($consumerKey) || empty($consumerSecret)) {
+                return;
+            }
+            $isLive = (bool)AppSetting::get("mpesa_live", false);
+            $baseUrl = $isLive ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
+            $this->getMpesaAccessToken($baseUrl, $consumerKey, $consumerSecret);
+        } catch (Throwable) {
+            // Non-blocking pre-warm
+        }
+    }
+
+    /**
+     * Resolve active admin-enabled gateway if client sends a stale/disabled gateway
+     */
+    private function resolveActiveGateway(string $requestedGateway): ?string
+    {
+        if ((bool)AppSetting::get("gateway_{$requestedGateway}_enabled", true)) {
+            return $requestedGateway;
+        }
+        foreach (["mpesa", "payhero", "flutterwave"] as $candidate) {
+            if ((bool)AppSetting::get("gateway_{$candidate}_enabled", true)) {
+                return $candidate;
+            }
+        }
+        return null;
     }
 
     /**
@@ -69,15 +138,14 @@ class SubscriptionController extends Controller
 
         $deviceId = $validated["device_id"];
         $username = $validated["username"];
-        $gateway = $validated["gateway"];
         $rawPhone = $validated["phone"] ?? "";
 
-        // Check if gateway is enabled by admin
-        $gatewayKey = "gateway_{$gateway}_enabled";
-        if (!AppSetting::get($gatewayKey, true)) {
+        // Ensure we use the admin-enabled gateway even if client cached a previously enabled gateway
+        $gateway = $this->resolveActiveGateway($validated["gateway"]);
+        if (!$gateway) {
             return response()->json([
                 "success" => false,
-                "message" => "This payment option is currently disabled by administrator.",
+                "message" => "Payment options are currently disabled by administrator.",
             ], 400);
         }
 
@@ -94,7 +162,7 @@ class SubscriptionController extends Controller
         }
         $reference = "MC_" . strtoupper(Str::random(6)) . "_" . (int)(microtime(true) * 1000);
 
-        // 1. M-Pesa Direct STK Push
+        // 1. M-Pesa Direct STK Push (Instant non-blocking response + immediate background dispatch)
         if ($gateway === "mpesa") {
             if (empty($rawPhone)) {
                 return response()->json(["success" => false, "message" => "Phone number is required for M-Pesa payment."], 422);
@@ -114,29 +182,37 @@ class SubscriptionController extends Controller
                 "status" => "pending",
             ]);
 
-            try {
-                $stkResult = $this->triggerMpesaStkPush($subscription, $phone, (int)$price, $username);
-                $subscription->update([
-                    "checkout_request_id" => $stkResult["CheckoutRequestID"] ?? null,
-                ]);
+            $subId = $subscription->id;
+            $intPrice = (int)$price;
 
-                return response()->json([
-                    "success" => true,
-                    "gateway" => "mpesa",
-                    "reference" => $reference,
-                    "checkout_request_id" => $stkResult["CheckoutRequestID"] ?? null,
-                    "message" => "M-Pesa payment prompt sent to {$phone}. Please enter your PIN on your phone.",
-                ]);
-            } catch (Throwable $e) {
-                $subscription->update(["status" => "failed", "metadata" => ["error" => $e->getMessage()]]);
-                return response()->json([
-                    "success" => false,
-                    "message" => "M-Pesa STK push error: " . $e->getMessage(),
-                ], 500);
-            }
+            $this->flushResponseAndRun(function () use ($subId, $phone, $intPrice, $username) {
+                $sub = Subscription::find($subId);
+                if (!$sub || $sub->status !== "pending") {
+                    return;
+                }
+                try {
+                    $stkResult = $this->triggerMpesaStkPush($sub, $phone, $intPrice, $username);
+                    $sub->update([
+                        "checkout_request_id" => $stkResult["CheckoutRequestID"] ?? null,
+                    ]);
+                } catch (Throwable $e) {
+                    $sub->update([
+                        "status" => "failed",
+                        "metadata" => ["error" => "M-Pesa STK push error: " . $e->getMessage()],
+                    ]);
+                }
+            });
+
+            return response()->json([
+                "success" => true,
+                "gateway" => "mpesa",
+                "reference" => $reference,
+                "checkout_request_id" => $reference,
+                "message" => "M-Pesa payment prompt sent to {$phone}. Please enter your PIN on your phone.",
+            ]);
         }
 
-        // 2. PayHero STK Push
+        // 2. PayHero STK Push (Instant non-blocking response + immediate background dispatch)
         if ($gateway === "payhero") {
             if (empty($rawPhone)) {
                 return response()->json(["success" => false, "message" => "Phone number is required for PayHero payment."], 422);
@@ -156,26 +232,40 @@ class SubscriptionController extends Controller
                 "status" => "pending",
             ]);
 
-            try {
-                $payheroResult = $this->triggerPayheroStkPush($subscription, $phone, (int)$price, $username);
-                $subscription->update([
-                    "checkout_request_id" => $payheroResult["reference"] ?? $payheroResult["CheckoutRequestID"] ?? $reference,
-                ]);
+            $subId = $subscription->id;
+            $intPrice = (int)$price;
 
-                return response()->json([
-                    "success" => true,
-                    "gateway" => "payhero",
-                    "reference" => $reference,
-                    "checkout_request_id" => $subscription->checkout_request_id,
-                    "message" => "PayHero prompt sent to {$phone}. Please enter your M-Pesa PIN on your phone.",
-                ]);
-            } catch (Throwable $e) {
-                $subscription->update(["status" => "failed", "metadata" => ["error" => $e->getMessage()]]);
-                return response()->json([
-                    "success" => false,
-                    "message" => "PayHero payment error: " . $e->getMessage(),
-                ], 500);
-            }
+            $this->flushResponseAndRun(function () use ($subId, $phone, $intPrice, $username, $reference) {
+                $sub = Subscription::find($subId);
+                if (!$sub || $sub->status !== "pending") {
+                    return;
+                }
+                try {
+                    $payheroResult = $this->triggerPayheroStkPush($sub, $phone, $intPrice, $username);
+                    $payheroRef = $payheroResult["reference"] ?? $payheroResult["Reference"] ?? null;
+                    $payheroCheckoutId = $payheroResult["CheckoutRequestID"] ?? $payheroResult["checkout_request_id"] ?? null;
+                    $sub->update([
+                        "checkout_request_id" => $payheroRef ?? $payheroCheckoutId ?? $reference,
+                        "metadata" => array_filter([
+                            "payhero_reference" => $payheroRef,
+                            "mpesa_checkout_id" => $payheroCheckoutId,
+                        ]),
+                    ]);
+                } catch (Throwable $e) {
+                    $sub->update([
+                        "status" => "failed",
+                        "metadata" => ["error" => "PayHero payment error: " . $e->getMessage()],
+                    ]);
+                }
+            });
+
+            return response()->json([
+                "success" => true,
+                "gateway" => "payhero",
+                "reference" => $reference,
+                "checkout_request_id" => $reference,
+                "message" => "PayHero prompt sent to {$phone}. Please enter your M-Pesa PIN on your phone.",
+            ]);
         }
 
         // 3. Flutterwave (East Africa: Kenya, Uganda, Tanzania, Rwanda)
@@ -249,23 +339,52 @@ class SubscriptionController extends Controller
 
             // If already marked failed
             if ($sub->status === "failed") {
+                $errMsg = is_array($sub->metadata) && !empty($sub->metadata["error"])
+                    ? (string)$sub->metadata["error"]
+                    : "Payment was declined or cancelled.";
                 return response()->json([
                     "success" => false,
                     "paid" => false,
                     "status" => "failed",
-                    "message" => "Payment was declined or cancelled.",
+                    "message" => $errMsg,
                 ]);
             }
 
-            // If still pending, actively verify with PayHero with STRICT confirmation check
-            if ($sub->status === "pending" && ($sub->gateway === "payhero" || !empty($sub->checkout_request_id))) {
-                if ($this->checkPayheroTransactionStatus($sub)) {
+            // If still pending, actively verify with the matching gateway
+            if ($sub->status === "pending") {
+                $verified = false;
+                if ($sub->gateway === "payhero") {
+                    $verified = $this->checkPayheroTransactionStatus($sub);
+                } elseif ($sub->gateway === "mpesa" && !empty($sub->checkout_request_id)) {
+                    $verified = $this->checkMpesaDarajaStatus($sub);
+                }
+
+                if ($verified) {
                     $fresh = $sub->fresh();
                     return response()->json([
                         "success" => true,
                         "paid" => true,
                         "status" => "active",
                         "expires_at" => $fresh->expires_at ? $fresh->expires_at->toIso8601String() : null,
+                    ]);
+                }
+
+                // Refresh in case webhook completed concurrently during verification
+                $fresh = $sub->fresh();
+                if ($fresh && $fresh->status === "active" && $fresh->expires_at && $fresh->expires_at->isFuture()) {
+                    return response()->json([
+                        "success" => true,
+                        "paid" => true,
+                        "status" => "active",
+                        "expires_at" => $fresh->expires_at->toIso8601String(),
+                    ]);
+                }
+                if ($fresh && $fresh->status === "failed") {
+                    return response()->json([
+                        "success" => false,
+                        "paid" => false,
+                        "status" => "failed",
+                        "message" => "Payment was declined or cancelled.",
                     ]);
                 }
             }
@@ -406,21 +525,14 @@ class SubscriptionController extends Controller
             }
 
             if ($sub) {
-                if ($isSuccess) {
-                    // Active server-to-server confirmation check with PayHero API
-                    $basicToken = (string)AppSetting::get("payhero_basic_token", env("PAYHERO_BASIC_AUTH_TOKEN", ""));
-                    if (!empty($basicToken)) {
-                        if ($this->checkPayheroTransactionStatus($sub)) {
-                            Log::info("PayHero webhook confirmed & verified via API for ref: {$sub->reference}");
-                            return response()->json(["status" => "verified_and_active"]);
-                        } else {
-                            Log::warning("PayHero webhook reported success but active API query was not verified for ref: {$sub->reference}");
-                            return response()->json(["status" => "pending_verification"]);
-                        }
-                    }
+                $payheroWebhookRef = $resp["Reference"] ?? $resp["reference"] ?? $payload["reference"] ?? null;
+                if ($payheroWebhookRef && empty($sub->checkout_request_id)) {
+                    $sub->update(["checkout_request_id" => $payheroWebhookRef]);
+                }
 
-                    // Fallback verification: validate receipt string pattern
-                    if (!empty($receipt) && preg_match('/^[A-Z0-9]{8,15}$/', $receipt)) {
+                if ($isSuccess) {
+                    // 1. Immediate activation if webhook already carries a valid M-Pesa receipt code
+                    if (!empty($receipt) && preg_match('/^[A-Z0-9]{8,15}$/i', (string)$receipt)) {
                         $periodDays = $sub->period_days ?: ($sub->package_id === "vault_vip_week" ? 7 : 30);
                         DB::transaction(function () use ($sub, $periodDays, $payload, $receipt) {
                             $sub->lockForUpdate();
@@ -428,10 +540,18 @@ class SubscriptionController extends Controller
                                 "status" => "active",
                                 "starts_at" => now(),
                                 "expires_at" => now()->addDays($periodDays),
-                                "metadata" => array_merge($sub->metadata ?? [], $payload, ["receipt" => $receipt]),
+                                "metadata" => array_merge($sub->metadata ?? [], $payload, ["receipt" => strtoupper((string)$receipt)]),
                             ]);
                         });
-                        Log::info("PayHero subscription activated with receipt {$receipt} for ref: {$sub->reference}");
+                        Log::info("PayHero subscription activated immediately with receipt {$receipt} for ref: {$sub->reference}");
+                        return response()->json(["status" => "verified_and_active"]);
+                    }
+
+                    // 2. Active server-to-server confirmation check with PayHero API if receipt was omitted
+                    $basicToken = (string)AppSetting::get("payhero_basic_token", env("PAYHERO_BASIC_AUTH_TOKEN", ""));
+                    if (!empty($basicToken) && $this->checkPayheroTransactionStatus($sub)) {
+                        Log::info("PayHero webhook confirmed & verified via API for ref: {$sub->reference}");
+                        return response()->json(["status" => "verified_and_active"]);
                     }
                 } elseif ($isFailed) {
                     $sub->update([
@@ -493,48 +613,111 @@ class SubscriptionController extends Controller
         return response()->json(["status" => "ignored"]);
     }
     /**
+     * Standard cURL options forcing IPv4 + HTTP/1.1 + TCP Keep-Alive to prevent IPv6/ALPN stalls on Linux servers
+     */
+    private function fastCurlOptions(): array
+    {
+        $curlOpts = [
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
+            CURLOPT_TCP_KEEPALIVE => 1,
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            CURLOPT_DNS_CACHE_TIMEOUT => 600,
+        ];
+        if (defined('CURLOPT_TCP_NODELAY')) {
+            $curlOpts[CURLOPT_TCP_NODELAY] = 1;
+        }
+        return ['curl' => $curlOpts];
+    }
+
+    /**
+     * Fetch and cache Safaricom Daraja OAuth token (valid ~1 hour, cached 50m)
+     */
+    private function getMpesaAccessToken(string $baseUrl, string $consumerKey, string $consumerSecret, bool $forceRefresh = false): string
+    {
+        if (empty($consumerKey) || empty($consumerSecret)) {
+            return "sandbox_dummy_token";
+        }
+
+        $cacheKey = "mpesa_oauth_token_" . md5($baseUrl . ":" . $consumerKey);
+        if ($forceRefresh) {
+            Cache::forget($cacheKey);
+        }
+
+        return (string)Cache::remember($cacheKey, 3000, function () use ($baseUrl, $consumerKey, $consumerSecret) {
+            $authRes = Http::withBasicAuth($consumerKey, $consumerSecret)
+                ->withOptions($this->fastCurlOptions())
+                ->timeout(6)
+                ->connectTimeout(3)
+                ->get("{$baseUrl}/oauth/v1/generate?grant_type=client_credentials");
+            if ($authRes->successful() && $authRes->json("access_token")) {
+                return (string)$authRes->json("access_token");
+            }
+            throw new \RuntimeException("Failed to obtain M-Pesa OAuth access token");
+        });
+    }
+
+    /**
      * Safaricom Daraja STK Push implementation
      */
     private function triggerMpesaStkPush(Subscription $sub, string $phone, int $amount, string $username): array
     {
         $shortcode = (string)AppSetting::get("mpesa_shortcode", "174379");
         $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", "bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919"));
-        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", ""));
-        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", ""));
+        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
+        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
         $isLive = (bool)AppSetting::get("mpesa_live", false);
-        $callbackUrl = (string)AppSetting::get("mpesa_callback_url", "https://moviecat.djstube.com/api/v1/subscription/webhook/mpesa");
 
         $baseUrl = $isLive ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
         $timestamp = now("Africa/Nairobi")->format("YmdHis");
         $password = base64_encode($shortcode . $passkey . $timestamp);
 
-        // Fetch OAuth token if keys provided
         $token = "sandbox_dummy_token";
         if (!empty($consumerKey) && !empty($consumerSecret)) {
-            $authRes = Http::withBasicAuth($consumerKey, $consumerSecret)
-                ->get("{$baseUrl}/oauth/v1/generate?grant_type=client_credentials");
-            if ($authRes->successful() && $authRes->json("access_token")) {
-                $token = $authRes->json("access_token");
+            try {
+                $token = $this->getMpesaAccessToken($baseUrl, $consumerKey, $consumerSecret);
+            } catch (\Throwable) {
+                $token = "sandbox_dummy_token";
             }
         }
 
-        $callbackUrl = url("/api/v1/subscription/webhook/mpesa");
+        $configuredCallback = trim((string)AppSetting::get("mpesa_callback_url", ""));
+        $callbackUrl = (!empty($configuredCallback) && str_starts_with($configuredCallback, "http"))
+            ? $configuredCallback
+            : url("/api/v1/subscription/webhook/mpesa");
+
+        $stkPayload = [
+            "BusinessShortCode" => $shortcode,
+            "Password" => $password,
+            "Timestamp" => $timestamp,
+            "TransactionType" => "CustomerPayBillOnline",
+            "Amount" => max(1, $amount),
+            "PartyA" => $phone,
+            "PartyB" => $shortcode,
+            "PhoneNumber" => $phone,
+            "CallBackURL" => $callbackUrl,
+            "AccountReference" => substr($username, 0, 12),
+            "TransactionDesc" => "MovieCat Vault VIP",
+        ];
 
         $response = Http::withToken($token)
+            ->withOptions($this->fastCurlOptions())
             ->acceptJson()
-            ->post("{$baseUrl}/mpesa/stkpush/v1/processrequest", [
-                "BusinessShortCode" => $shortcode,
-                "Password" => $password,
-                "Timestamp" => $timestamp,
-                "TransactionType" => "CustomerPayBillOnline",
-                "Amount" => max(1, $amount),
-                "PartyA" => $phone,
-                "PartyB" => $shortcode,
-                "PhoneNumber" => $phone,
-                "CallBackURL" => $callbackUrl,
-                "AccountReference" => substr($username, 0, 12),
-                "TransactionDesc" => "MovieCat Vault VIP",
-            ]);
+            ->timeout(10)
+            ->connectTimeout(3)
+            ->post("{$baseUrl}/mpesa/stkpush/v1/processrequest", $stkPayload);
+
+        // Retry once with a fresh OAuth token if cached token was rejected (401/403)
+        if (($response->status() === 401 || $response->status() === 403) && !empty($consumerKey) && !empty($consumerSecret)) {
+            try {
+                $token = $this->getMpesaAccessToken($baseUrl, $consumerKey, $consumerSecret, true);
+                $response = Http::withToken($token)
+                    ->withOptions($this->fastCurlOptions())
+                    ->acceptJson()
+                    ->timeout(10)
+                    ->connectTimeout(3)
+                    ->post("{$baseUrl}/mpesa/stkpush/v1/processrequest", $stkPayload);
+            } catch (\Throwable) {}
+        }
 
         if ($response->failed() || $response->json("ResponseCode") !== "0") {
             $err = $response->json("errorMessage") ?? $response->json("ResponseDescription") ?? "STK Push declined";
@@ -549,11 +732,97 @@ class SubscriptionController extends Controller
     }
 
     /**
+     * Active Daraja STK Push status query fallback when Safaricom webhook is delayed
+     */
+    private function checkMpesaDarajaStatus(Subscription $sub): bool
+    {
+        if (empty($sub->checkout_request_id)) {
+            return false;
+        }
+
+        // Wait at least 10 seconds after STK push dispatch before querying Daraja so we don't contend with SIM Toolkit delivery
+        $referenceTime = $sub->updated_at ?? $sub->created_at;
+        if ($referenceTime && $referenceTime->diffInSeconds(now()) < 10) {
+            return false;
+        }
+
+        // Throttle active Daraja queries to at most once every 5 seconds per subscription
+        if (!Cache::add("mpesa_daraja_query_lock_{$sub->id}", 1, 5)) {
+            return false;
+        }
+
+        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
+        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
+        if (empty($consumerKey) || empty($consumerSecret)) {
+            return false;
+        }
+
+        try {
+            $shortcode = (string)AppSetting::get("mpesa_shortcode", "174379");
+            $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", "bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919"));
+            $isLive = (bool)AppSetting::get("mpesa_live", false);
+            $baseUrl = $isLive ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
+            $timestamp = now("Africa/Nairobi")->format("YmdHis");
+            $password = base64_encode($shortcode . $passkey . $timestamp);
+
+            $token = $this->getMpesaAccessToken($baseUrl, $consumerKey, $consumerSecret);
+
+            $res = Http::withToken($token)
+                ->withOptions($this->fastCurlOptions())
+                ->acceptJson()
+                ->timeout(3)
+                ->connectTimeout(1.5)
+                ->post("{$baseUrl}/mpesa/stkpushquery/v1/query", [
+                    "BusinessShortCode" => $shortcode,
+                    "Password" => $password,
+                    "Timestamp" => $timestamp,
+                    "CheckoutRequestID" => $sub->checkout_request_id,
+                ]);
+
+            if ($res->successful()) {
+                $data = $res->json();
+                $resultCode = $data["ResultCode"] ?? null;
+                if ($resultCode === "0" || $resultCode === 0) {
+                    $days = $sub->period_days ?: ($sub->package_id === "vault_vip_week" ? 7 : 30);
+                    DB::transaction(function () use ($sub, $days, $data) {
+                        $sub->lockForUpdate();
+                        $sub->update([
+                            "status" => "active",
+                            "starts_at" => now(),
+                            "expires_at" => now()->addDays($days),
+                            "metadata" => array_merge($sub->metadata ?? [], ["daraja_query" => $data]),
+                        ]);
+                    });
+                    return true;
+                }
+
+                // Terminal user-cancelled or failed codes (e.g. 1032 cancelled by user, 1037 timeout, 1 insufficient balance, 2001 wrong PIN)
+                if ($resultCode !== null && in_array((string)$resultCode, ["1", "1032", "1037", "2001"], true)) {
+                    $sub->update([
+                        "status" => "failed",
+                        "metadata" => array_merge($sub->metadata ?? [], ["daraja_query" => $data]),
+                    ]);
+                    return false;
+                }
+            }
+        } catch (\Throwable) {
+            // Ignore transient Daraja query errors while user is still entering PIN
+        }
+
+        return false;
+    }
+
+    /**
      * Active instant verification with PayHero API
      */
     private function checkPayheroTransactionStatus(Subscription $sub): bool
     {
-        $candidates = array_unique(array_filter([$sub->checkout_request_id, $sub->reference]));
+        $metaRef = is_array($sub->metadata) ? ($sub->metadata["payhero_reference"] ?? null) : null;
+        $candidates = array_values(array_unique(array_filter([
+            $metaRef,
+            $sub->checkout_request_id,
+            $sub->reference,
+        ])));
         if (empty($candidates)) {
             return false;
         }
@@ -568,31 +837,42 @@ class SubscriptionController extends Controller
                 $res = Http::withHeaders([
                     "Authorization" => $basicToken,
                     "Accept" => "application/json",
-                ])->timeout(4)->connectTimeout(2)->get("https://backend.payhero.co.ke/api/v2/transaction-status", [
+                ])->withOptions($this->fastCurlOptions())->timeout(2.5)->connectTimeout(1.5)->get("https://backend.payhero.co.ke/api/v2/transaction-status", [
                     "reference" => $ref,
                 ]);
 
                 if ($res->successful()) {
-                    $data = $res->json();
-                    $status = strtoupper((string)($data["status"] ?? ""));
-                    $thirdPartyRef = $data["third_party_reference"] ?? $data["provider_reference"] ?? null;
+                    $raw = $res->json();
+                    $data = (is_array($raw) && isset($raw["response"]) && is_array($raw["response"]))
+                        ? $raw["response"]
+                        : ((is_array($raw) && isset($raw["data"]) && is_array($raw["data"])) ? $raw["data"] : $raw);
 
-                    // STRICT VERIFICATION:
-                    // PayHero returns success:true even for FAILED/QUEUED queries!
-                    // A transaction is ONLY successful if status is explicitly SUCCESS/COMPLETED AND has an M-Pesa code
-                    $isSuccess = in_array($status, ["SUCCESS", "COMPLETED", "COMPLETE"]) && !empty($thirdPartyRef);
-                    $isFailed = in_array($status, ["FAILED", "CANCELLED", "TIMEOUT", "DECLINED"]);
+                    $status = strtoupper((string)($data["status"] ?? $data["Status"] ?? $raw["status"] ?? ""));
+                    $resultCode = $data["ResultCode"] ?? $data["result_code"] ?? $raw["ResultCode"] ?? $raw["result_code"] ?? null;
+                    $thirdPartyRef = $data["third_party_reference"]
+                        ?? $data["provider_reference"]
+                        ?? $data["mpesa_receipt_number"]
+                        ?? $data["MpesaReceiptNumber"]
+                        ?? $data["receipt"]
+                        ?? $data["transaction_reference"]
+                        ?? $raw["third_party_reference"]
+                        ?? $raw["provider_reference"]
+                        ?? null;
+
+                    $isSuccess = in_array($status, ["SUCCESS", "COMPLETED", "COMPLETE", "SUCCESSFUL"], true)
+                        && (!empty($thirdPartyRef) || $resultCode === 0 || $resultCode === "0");
+                    $isFailed = in_array($status, ["FAILED", "CANCELLED", "TIMEOUT", "DECLINED"], true);
 
                     if ($isSuccess) {
                         $periodDays = $sub->period_days ?: ($sub->package_id === "vault_vip_week" ? 7 : 30);
-                        DB::transaction(function () use ($sub, $periodDays, $data, $thirdPartyRef) {
+                        DB::transaction(function () use ($sub, $periodDays, $raw, $thirdPartyRef) {
                             $sub->lockForUpdate();
                             $sub->update([
                                 "status" => "active",
                                 "starts_at" => now(),
                                 "expires_at" => now()->addDays($periodDays),
                                 "metadata" => array_merge($sub->metadata ?? [], [
-                                    "auto_verified" => $data,
+                                    "auto_verified" => $raw,
                                     "receipt" => $thirdPartyRef,
                                 ]),
                             ]);
@@ -601,12 +881,14 @@ class SubscriptionController extends Controller
                     } elseif ($isFailed) {
                         $sub->update([
                             "status" => "failed",
-                            "metadata" => array_merge($sub->metadata ?? [], ["auto_verified" => $data]),
+                            "metadata" => array_merge($sub->metadata ?? [], ["auto_verified" => $raw]),
                         ]);
                         return false;
                     }
-                    // If QUEUED or PENDING, do NOT mark active - return false and keep waiting
-                    return false;
+                    // Found the transaction in QUEUED or PENDING state — no need to try secondary reference candidates
+                    if (in_array($status, ["QUEUED", "PENDING", "PROCESSING", "INITIATED"], true)) {
+                        return false;
+                    }
                 }
             } catch (\Throwable $e) {
                 // Ignore transient query errors
@@ -622,35 +904,19 @@ class SubscriptionController extends Controller
     private function triggerPayheroStkPush(Subscription $sub, string $phone, int $amount, string $username): array
     {
         // PayHero Credentials
-        $basicToken = (string)AppSetting::get("payhero_basic_token", env("PAYHERO_BASIC_AUTH_TOKEN", ""));
+        $basicToken = (string)AppSetting::get(
+            "payhero_basic_token",
+            env("PAYHERO_BASIC_AUTH_TOKEN", "Basic VVBnb2JROUxKSHA1YllNZjZYdXA6elRYczY2N0ZiZmhaRWdjWlR2MmZPNlRqRzdQR0dTUXNaTHczYWRZYQ==")
+        );
         $rawChannel = AppSetting::get("payhero_channel_id", env("PAYHERO_CHANNEL_ID", "14226"));
         $channelId = (int)$rawChannel;
+        if ($channelId <= 0) {
+            $channelId = 14226;
+        }
         $callbackUrl = url("/api/v1/subscription/webhook/payhero");
 
         if (!str_starts_with($basicToken, "Basic ")) {
             $basicToken = "Basic " . $basicToken;
-        }
-
-        if ($channelId <= 0) {
-            try {
-                $channelRes = Http::withHeaders([
-                    "Authorization" => $basicToken,
-                    "Accept" => "application/json",
-                ])->timeout(8)->get("https://backend.payhero.co.ke/api/v2/payment_channels?is_active=true");
-
-                if ($channelRes->successful()) {
-                    $chans = $channelRes->json("payment_channels") ?? [];
-                    if (!empty($chans[0]["id"])) {
-                        $channelId = (int)$chans[0]["id"];
-                        AppSetting::set("payhero_channel_id", (string)$channelId, "payhero");
-                    }
-                }
-            } catch (\Throwable $t) {
-                $channelId = 14226;
-            }
-        }
-        if ($channelId <= 0) {
-            $channelId = 14226;
         }
 
         $payload = [
@@ -667,7 +933,7 @@ class SubscriptionController extends Controller
             "Authorization" => $basicToken,
             "Content-Type" => "application/json",
             "Accept" => "application/json",
-        ])->timeout(25)->post("https://backend.payhero.co.ke/api/v2/payments", $payload);
+        ])->withOptions($this->fastCurlOptions())->connectTimeout(3)->timeout(10)->post("https://backend.payhero.co.ke/api/v2/payments", $payload);
 
         if ($res->failed()) {
             $err = $res->json("error_message") ?? $res->json("message") ?? $res->json("error") ?? $res->body();

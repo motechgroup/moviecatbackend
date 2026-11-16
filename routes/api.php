@@ -67,7 +67,13 @@ Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
     // Vault Subscription & East Africa Payment Gateways (M-Pesa, PayHero, Flutterwave)
     Route::get('/subscription/status', [SubscriptionController::class, 'status']);
     Route::post('/subscription/pay', [SubscriptionController::class, 'pay'])->middleware('throttle:20,1');
-    Route::get('/subscription/query', [SubscriptionController::class, 'query'])->middleware('throttle:60,1');
-    Route::post('/subscription/webhook/{gateway}', [SubscriptionController::class, 'webhook'])->middleware('throttle:60,1');
-    Route::post('/webhooks/mpesa', fn(\Illuminate\Http\Request $r) => app(SubscriptionController::class)->webhook($r, 'mpesa'))->middleware('throttle:60,1');
+    Route::get('/subscription/query', [SubscriptionController::class, 'query'])
+        ->withoutMiddleware('throttle:60,1')
+        ->middleware('throttle:180,1');
+    Route::post('/subscription/webhook/{gateway}', [SubscriptionController::class, 'webhook'])
+        ->withoutMiddleware('throttle:60,1')
+        ->middleware('throttle:180,1');
+    Route::post('/webhooks/mpesa', fn(\Illuminate\Http\Request $r) => app(SubscriptionController::class)->webhook($r, 'mpesa'))
+        ->withoutMiddleware('throttle:60,1')
+        ->middleware('throttle:180,1');
 });

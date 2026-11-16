@@ -86,6 +86,13 @@ class ConfigController extends Controller
                 "badge" => "Instant",
                 "icon" => "phone-portrait-outline",
             ];
+            if (!$activeSub && (bool)AppSetting::get("vault_subscription_enabled", false)) {
+                app()->terminating(function () {
+                    try {
+                        app(SubscriptionController::class)->prewarmMpesaToken();
+                    } catch (\Throwable) {}
+                });
+            }
         }
         if (AppSetting::get("gateway_payhero_enabled", true)) {
             $gateways[] = [

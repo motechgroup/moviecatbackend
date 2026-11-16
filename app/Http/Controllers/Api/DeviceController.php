@@ -130,6 +130,35 @@ class DeviceController extends Controller
         $vaultSubEnabled = (bool)AppSetting::get('vault_subscription_enabled', false);
         $activeSub = Subscription::getActiveFor($deviceId, $deviceUsername);
 
+        $gateways = [];
+        if (AppSetting::get('gateway_mpesa_enabled', true)) {
+            $gateways[] = [
+                'id' => 'mpesa',
+                'name' => 'M-Pesa (Direct STK Push)',
+                'subtitle' => 'Instant Safaricom PIN prompt on your phone',
+                'badge' => 'Instant',
+                'icon' => 'phone-portrait-outline',
+            ];
+        }
+        if (AppSetting::get('gateway_payhero_enabled', true)) {
+            $gateways[] = [
+                'id' => 'payhero',
+                'name' => 'PayHero',
+                'subtitle' => 'Fast M-Pesa & Mobile Money checkout',
+                'badge' => 'Fast',
+                'icon' => 'flash-outline',
+            ];
+        }
+        if (AppSetting::get('gateway_flutterwave_enabled', true)) {
+            $gateways[] = [
+                'id' => 'flutterwave',
+                'name' => 'Flutterwave (East Africa)',
+                'subtitle' => 'Kenya, Uganda, Tanzania, Rwanda • M-Pesa, Airtel, Card',
+                'badge' => 'EA Regional',
+                'icon' => 'globe-outline',
+            ];
+        }
+
         return response()->json([
             'success' => true,
             'device' => [
@@ -159,6 +188,7 @@ class DeviceController extends Controller
                 'enabled' => $vaultSubEnabled,
                 'is_active' => $activeSub ? true : false,
                 'expires_at' => $activeSub ? $activeSub->expires_at->toIso8601String() : null,
+                'gateways' => $gateways,
             ],
         ]);
     }

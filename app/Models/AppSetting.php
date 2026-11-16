@@ -45,7 +45,14 @@ class AppSetting extends Model
     {
         try {
             $all = self::getAllCached();
-            return array_key_exists($key, $all) ? $all[$key] : $default;
+            if (array_key_exists($key, $all)) {
+                $val = $all[$key];
+                if ($val === null || ($val === '' && $default !== null && $default !== '')) {
+                    return $default;
+                }
+                return $val;
+            }
+            return $default;
         } catch (Throwable) {
             return $default;
         }
