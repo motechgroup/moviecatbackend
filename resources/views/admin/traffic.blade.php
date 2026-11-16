@@ -206,6 +206,9 @@
                     <button type="button" onclick="setMapFilter('ios')" id="btn-filter-ios" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
                         iOS
                     </button>
+                    <button type="button" onclick="toggleMapTheme()" id="btn-map-theme" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-amber-300 hover:bg-white/10 border border-white/10 transition-all" title="Switch Map Style (Dark / Voyager)">
+                        🗺️ Voyager
+                    </button>
                     <button type="button" onclick="resetWorldView()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-cyan-300 hover:bg-white/10 border border-white/10 transition-all" title="Reset to World View">
                         🌐 World
                     </button>
@@ -716,11 +719,28 @@ document.addEventListener('DOMContentLoaded', function () {
         worldCopyJump: true,
     });
 
-    // Dark Analytics Basemap (CartoDB Dark Matter)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
+    const cartoApiKey = @json(env('CARTO_API_KEY', 'cb1_5a9n_1_d600d1fd00891c80743ab24d'));
+    const darkTileUrl = `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoApiKey)}`;
+    const voyagerTileUrl = `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${encodeURIComponent(cartoApiKey)}`;
+    let currentMapTheme = 'dark';
+
+    // Authenticated Carto Basemap (5,000,000 requests/month)
+    let baseTileLayer = L.tileLayer(darkTileUrl, {
         maxZoom: 19,
     }).addTo(map);
+
+    window.toggleMapTheme = function () {
+        const btn = document.getElementById('btn-map-theme');
+        if (currentMapTheme === 'dark') {
+            currentMapTheme = 'voyager';
+            baseTileLayer.setUrl(voyagerTileUrl);
+            if (btn) btn.textContent = '🌙 Dark Map';
+        } else {
+            currentMapTheme = 'dark';
+            baseTileLayer.setUrl(darkTileUrl);
+            if (btn) btn.textContent = '🗺️ Voyager';
+        }
+    };
 
     const countryLayerGroup = L.layerGroup().addTo(map);
     const deviceLayerGroup = L.layerGroup().addTo(map);
