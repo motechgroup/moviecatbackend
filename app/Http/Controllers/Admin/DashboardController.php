@@ -1171,12 +1171,135 @@ class DashboardController extends Controller
     public function traffic(Request $request): View
     {
         $this->syncMissingDevices();
+
+        $countryCoords = [
+            'KE' => [-0.0236, 37.9062],
+            'UG' => [1.3733, 32.2903],
+            'TZ' => [-6.3690, 34.8888],
+            'RW' => [-1.9403, 29.8739],
+            'BI' => [-3.3731, 29.9189],
+            'ET' => [9.1450, 40.4897],
+            'SO' => [5.1521, 46.1996],
+            'SS' => [6.8770, 31.3070],
+            'CD' => [-4.0383, 21.7587],
+            'ZM' => [-13.1339, 27.8493],
+            'MW' => [-13.2543, 34.3015],
+            'ZW' => [-19.0154, 29.1549],
+            'MZ' => [-18.6657, 35.5296],
+            'ZA' => [-30.5595, 22.9375],
+            'NG' => [9.0820, 8.6753],
+            'GH' => [7.9465, -1.0232],
+            'SN' => [14.4974, -14.4524],
+            'CI' => [7.5400, -5.5471],
+            'CM' => [7.3697, 12.3547],
+            'EG' => [26.8206, 30.8025],
+            'MA' => [31.7917, -7.0926],
+            'DZ' => [28.0339, 1.6596],
+            'TN' => [33.8869, 9.5375],
+            'US' => [37.0902, -95.7129],
+            'CA' => [56.1304, -106.3468],
+            'MX' => [23.6345, -102.5528],
+            'BR' => [-14.2350, -51.9253],
+            'AR' => [-38.4161, -63.6167],
+            'CO' => [4.5709, -74.2973],
+            'GB' => [55.3781, -3.4360],
+            'IE' => [53.1424, -7.6921],
+            'FR' => [46.2276, 2.2137],
+            'DE' => [51.1657, 10.4515],
+            'NL' => [52.1326, 5.2913],
+            'BE' => [50.5039, 4.4699],
+            'ES' => [40.4637, -3.7492],
+            'IT' => [41.8719, 12.5674],
+            'PT' => [39.3999, -8.2245],
+            'CH' => [46.8182, 8.2275],
+            'AT' => [47.5162, 14.5501],
+            'SE' => [60.1282, 18.6435],
+            'NO' => [60.4720, 8.4689],
+            'DK' => [56.2639, 9.5018],
+            'FI' => [61.9241, 25.7482],
+            'PL' => [51.9194, 19.1451],
+            'TR' => [38.9637, 35.2433],
+            'AE' => [23.4241, 53.8478],
+            'SA' => [23.8859, 45.0792],
+            'QA' => [25.3548, 51.1839],
+            'KW' => [29.3117, 47.4818],
+            'IN' => [20.5937, 78.9629],
+            'PK' => [30.3753, 69.3451],
+            'BD' => [23.6850, 90.3563],
+            'CN' => [35.8617, 104.1954],
+            'JP' => [36.2048, 138.2529],
+            'KR' => [35.9078, 127.7669],
+            'SG' => [1.3521, 103.8198],
+            'MY' => [4.2105, 101.9758],
+            'ID' => [-0.7893, 113.9213],
+            'PH' => [12.8797, 121.7740],
+            'TH' => [15.8700, 100.9925],
+            'VN' => [14.0583, 108.2772],
+            'AU' => [-25.2744, 133.7751],
+            'NZ' => [-40.9006, 174.8860],
+        ];
+
+        $cityCoords = [
+            'nairobi' => [-1.2921, 36.8219],
+            'mombasa' => [-4.0435, 39.6682],
+            'kisumu' => [-0.0917, 34.7680],
+            'nakuru' => [-0.3031, 36.0800],
+            'eldoret' => [0.5143, 35.2698],
+            'thika' => [-1.0332, 37.0693],
+            'malindi' => [-3.2192, 40.1169],
+            'kitale' => [1.0157, 35.0062],
+            'nyeri' => [-0.4197, 36.9553],
+            'machakos' => [-1.5177, 37.2634],
+            'meru' => [0.0463, 37.6559],
+            'kakamega' => [0.2827, 34.7519],
+            'kampala' => [0.3476, 32.5825],
+            'entebbe' => [0.0512, 32.4637],
+            'dar es salaam' => [-6.7924, 39.2083],
+            'arusha' => [-3.3869, 36.6830],
+            'mwanza' => [-2.5164, 32.9175],
+            'dodoma' => [-6.1630, 35.7516],
+            'zanzibar' => [-6.1659, 39.2026],
+            'kigali' => [-1.9441, 30.0619],
+            'addis ababa' => [9.0320, 38.7469],
+            'lagos' => [6.5244, 3.3792],
+            'abuja' => [9.0765, 7.3986],
+            'accra' => [5.6037, -0.1870],
+            'johannesburg' => [-26.2041, 28.0473],
+            'cape town' => [-33.9249, 18.4241],
+            'durban' => [-29.8587, 31.0218],
+            'cairo' => [30.0444, 31.2357],
+            'london' => [51.5074, -0.1278],
+            'manchester' => [53.4808, -2.2426],
+            'new york' => [40.7128, -74.0060],
+            'los angeles' => [34.0522, -118.2437],
+            'chicago' => [41.8781, -87.6298],
+            'houston' => [29.7604, -95.3698],
+            'atlanta' => [33.7490, -84.3880],
+            'toronto' => [43.6532, -79.3832],
+            'dubai' => [25.2048, 55.2708],
+            'doha' => [25.2854, 51.5310],
+            'riyadh' => [24.7136, 46.6753],
+            'mumbai' => [19.0760, 72.8777],
+            'delhi' => [28.6139, 77.2090],
+            'sydney' => [-33.8688, 151.2093],
+            'berlin' => [52.5200, 13.4050],
+            'paris' => [48.8566, 2.3522],
+            'amsterdam' => [52.3676, 4.9041],
+            'tokyo' => [35.6762, 139.6503],
+            'seoul' => [37.5665, 126.9780],
+            'singapore' => [1.3521, 103.8198],
+        ];
+
         try {
             $totalDevices = Device::count();
+            $onlineNowDevices = Device::where('last_active_at', '>=', now()->subMinutes(15))->count();
+            $activeTodayDevices = Device::where('last_active_at', '>=', now()->subHours(24))->count();
             $totalCountries = Device::whereNotNull('country_code')->where('country_code', '!=', '')->distinct('country_code')->count();
             $totalCities = Device::whereNotNull('city')->where('city', '!=', '')->distinct('city')->count();
             $totalWatchSeconds = (int)Device::sum('total_watch_seconds');
             $totalSessions = (int)Device::sum('sessions_count');
+            $androidTotal = Device::where('platform', 'android')->count();
+            $iosTotal = Device::where('platform', 'ios')->count();
 
             // Estimated CDN Data Egress
             $totalDownloadBytes = Schema::hasTable('download_events')
@@ -1191,13 +1314,14 @@ class DashboardController extends Controller
             $domesticPct = $totalDevices > 0 ? round(($domesticDevices / $totalDevices) * 100, 1) : 0;
             $internationalPct = $totalDevices > 0 ? round(($internationalDevices / $totalDevices) * 100, 1) : 0;
 
-            // Country Performance Leaderboard
+            // Country Performance Leaderboard + Map Coordinates
             $countries = Device::select(
                     'country',
                     'country_code',
                     DB::raw('count(*) as device_count'),
                     DB::raw('sum(sessions_count) as total_sessions'),
                     DB::raw('sum(total_watch_seconds) as total_watch_seconds'),
+                    DB::raw("sum(case when last_active_at >= '" . now()->subMinutes(15)->toDateTimeString() . "' then 1 else 0 end) as online_now"),
                     DB::raw("sum(case when last_active_at >= '" . now()->subHours(24)->toDateTimeString() . "' then 1 else 0 end) as active_today"),
                     DB::raw("sum(case when platform = 'android' then 1 else 0 end) as android_count"),
                     DB::raw("sum(case when platform = 'ios' then 1 else 0 end) as ios_count")
@@ -1207,16 +1331,21 @@ class DashboardController extends Controller
                 ->groupBy('country', 'country_code')
                 ->orderByDesc('device_count')
                 ->get()
-                ->map(function ($c) use ($totalDevices) {
+                ->map(function ($c) use ($totalDevices, $countryCoords) {
+                    $code = strtoupper(trim((string)$c->country_code));
+                    $c->country_code = $code;
                     $c->share_pct = $totalDevices > 0 ? round(($c->device_count / $totalDevices) * 100, 1) : 0;
                     $c->formatted_watch_time = $this->formatSeconds((int)$c->total_watch_seconds);
                     $flag = '🌐';
-                    if ($c->country_code && strlen($c->country_code) === 2) {
-                        $c1 = ord(strtoupper($c->country_code[0])) - 65 + 0x1F1E6;
-                        $c2 = ord(strtoupper($c->country_code[1])) - 65 + 0x1F1E6;
+                    if ($code && strlen($code) === 2) {
+                        $c1 = ord($code[0]) - 65 + 0x1F1E6;
+                        $c2 = ord($code[1]) - 65 + 0x1F1E6;
                         $flag = mb_chr($c1, 'UTF-8') . mb_chr($c2, 'UTF-8');
                     }
                     $c->flag = $flag;
+                    $coords = $countryCoords[$code] ?? [-1.2921, 36.8219];
+                    $c->lat = $coords[0];
+                    $c->lng = $coords[1];
                     return $c;
                 });
 
@@ -1247,6 +1376,63 @@ class DashboardController extends Controller
                     return $city;
                 });
 
+            // Individual Device Geo Markers for Zoomed-In World Map View
+            $mapDevices = Device::orderByDesc('last_active_at')
+                ->take(350)
+                ->get()
+                ->map(function ($dev) use ($countryCoords, $cityCoords) {
+                    $code = strtoupper(trim((string)($dev->country_code ?: 'KE')));
+                    $cityKey = strtolower(trim((string)($dev->city ?: '')));
+                    $hasCityCoord = !empty($cityKey) && isset($cityCoords[$cityKey]);
+                    $baseCoord = $hasCityCoord
+                        ? $cityCoords[$cityKey]
+                        : ($countryCoords[$code] ?? [-1.2921, 36.8219]);
+
+                    // Deterministic spread so multiple devices in the same country/city fan out cleanly when zoomed in
+                    $hash = crc32((string)$dev->device_id);
+                    $angle = (($hash & 0xFFFF) / 65535.0) * 2 * M_PI;
+                    $radius = (((($hash >> 16) & 0x7FFF) / 32767.0) ** 0.65) * ($hasCityCoord ? 0.16 : 1.15);
+                    $latOffset = sin($angle) * $radius;
+                    $lngOffset = cos($angle) * $radius;
+
+                    return [
+                        'device_id' => $dev->device_id,
+                        'username' => $dev->display_name,
+                        'device_name' => $dev->device_name ?: 'Mobile Device',
+                        'platform' => strtoupper($dev->platform ?: 'ANDROID'),
+                        'os_version' => $dev->os_version ?: ucfirst($dev->platform ?: 'Android'),
+                        'app_version' => $dev->app_version ?: '1.0.0',
+                        'country' => $dev->country ?: 'Kenya',
+                        'country_code' => $code,
+                        'flag' => $dev->country_flag ?: '🇰🇪',
+                        'city' => $dev->city ?: ($code === 'KE' ? 'Nairobi' : ($dev->country ?: 'Regional Hub')),
+                        'is_online' => (bool)$dev->isOnline(),
+                        'active_today' => (bool)($dev->last_active_at && $dev->last_active_at->greaterThanOrEqualTo(now()->subHours(24))),
+                        'last_active' => $dev->last_active_at ? $dev->last_active_at->diffForHumans() : 'Recently',
+                        'watch_time' => $dev->formatted_watch_time,
+                        'sessions' => (int)$dev->sessions_count,
+                        'lat' => round($baseCoord[0] + $latOffset, 5),
+                        'lng' => round($baseCoord[1] + $lngOffset, 5),
+                        'url' => route('admin.devices.show', $dev->device_id),
+                    ];
+                })
+                ->values();
+
+            // 7-Day Active Users Trend for GA-style Chart
+            $dailyTrafficTrend = collect();
+            for ($i = 6; $i >= 0; $i--) {
+                $d = now()->subDays($i);
+                $dayStart = $d->copy()->startOfDay();
+                $dayEnd = $d->copy()->endOfDay();
+                $activeCount = Device::whereBetween('last_active_at', [$dayStart, $dayEnd])->count();
+                $newCount = Device::whereBetween('created_at', [$dayStart, $dayEnd])->count();
+                $dailyTrafficTrend->push([
+                    'label' => $d->format('M j'),
+                    'active' => $activeCount,
+                    'new_users' => $newCount,
+                ]);
+            }
+
             // Filtered Real-Time Traffic Feed
             $trafficQuery = Device::query();
             if ($countryFilter = $request->query('country')) {
@@ -1270,6 +1456,10 @@ class DashboardController extends Controller
 
             $stats = [
                 'totalDevices' => $totalDevices,
+                'onlineNowDevices' => $onlineNowDevices,
+                'activeTodayDevices' => $activeTodayDevices,
+                'androidTotal' => $androidTotal,
+                'iosTotal' => $iosTotal,
                 'totalCountries' => $totalCountries,
                 'totalCities' => $totalCities,
                 'totalWatchTime' => $this->formatSeconds($totalWatchSeconds),
@@ -1283,17 +1473,21 @@ class DashboardController extends Controller
 
         } catch (Throwable) {
             $stats = [
-                'totalDevices' => 0, 'totalCountries' => 0, 'totalCities' => 0,
+                'totalDevices' => 0, 'onlineNowDevices' => 0, 'activeTodayDevices' => 0,
+                'androidTotal' => 0, 'iosTotal' => 0,
+                'totalCountries' => 0, 'totalCities' => 0,
                 'totalWatchTime' => '0 min', 'totalSessions' => 0, 'totalBandwidth' => '0 MB',
                 'domesticDevices' => 0, 'internationalDevices' => 0,
                 'domesticPct' => 0, 'internationalPct' => 0,
             ];
             $countries = collect();
             $topCities = collect();
+            $mapDevices = collect();
+            $dailyTrafficTrend = collect();
             $trafficDevices = new LengthAwarePaginator([], 0, 25);
         }
 
-        return view('admin.traffic', compact('stats', 'countries', 'topCities', 'trafficDevices'));
+        return view('admin.traffic', compact('stats', 'countries', 'topCities', 'mapDevices', 'dailyTrafficTrend', 'trafficDevices'));
     }
 
     // 7. Client App Error Telemetry Logs Page

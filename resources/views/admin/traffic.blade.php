@@ -136,6 +136,264 @@
 
     </div>
 
+    <!-- GOOGLE ANALYTICS-STYLE INTERACTIVE WORLD MAP & REALTIME GEO INTELLIGENCE -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <style>
+        #ga-world-map {
+            background: #080B11;
+            z-index: 10;
+        }
+        .leaflet-container {
+            font-family: 'Outfit', sans-serif !important;
+        }
+        .leaflet-popup-content-wrapper {
+            background: rgba(14, 17, 26, 0.96) !important;
+            color: #f8fafc !important;
+            border: 1px solid rgba(20, 184, 166, 0.35) !important;
+            border-radius: 16px !important;
+            box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.85) !important;
+            backdrop-filter: blur(16px);
+            padding: 2px !important;
+        }
+        .leaflet-popup-tip {
+            background: rgba(14, 17, 26, 0.96) !important;
+        }
+        .leaflet-control-attribution {
+            display: none !important;
+        }
+        @keyframes gaPulseRing {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            70% { transform: scale(2.35); opacity: 0; }
+            100% { transform: scale(2.35); opacity: 0; }
+        }
+        .ga-pulse-ring {
+            animation: gaPulseRing 2.1s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+    </style>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left 8 Columns: Interactive World Map with Country & Zoomed Device Dots -->
+        <div class="lg:col-span-8 p-5 sm:p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl flex flex-col justify-between space-y-4">
+            <!-- Map Top Control Bar -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                            <span>🗺️ Interactive Global Audience Map</span>
+                        </h3>
+                        <span id="map-zoom-mode-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30 font-mono">
+                            🌍 Country Cluster View (Zoom 2x)
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5">
+                        Click a country dot or zoom in (<span class="text-teal-300 font-semibold">Zoom &ge; 5</span>) to inspect individual user devices and cities.
+                    </p>
+                </div>
+
+                <!-- Map Quick Action Buttons -->
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button type="button" onclick="setMapFilter('all')" id="btn-filter-all" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 transition-all">
+                        All ({{ number_format($stats['totalDevices']) }})
+                    </button>
+                    <button type="button" onclick="setMapFilter('online')" id="btn-filter-online" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Online ({{ $stats['onlineNowDevices'] ?? 0 }})</span>
+                    </button>
+                    <button type="button" onclick="setMapFilter('android')" id="btn-filter-android" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
+                        Android
+                    </button>
+                    <button type="button" onclick="setMapFilter('ios')" id="btn-filter-ios" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
+                        iOS
+                    </button>
+                    <button type="button" onclick="resetWorldView()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-cyan-300 hover:bg-white/10 border border-white/10 transition-all" title="Reset to World View">
+                        🌐 World
+                    </button>
+                </div>
+            </div>
+
+            <!-- Map Canvas Container -->
+            <div class="relative rounded-2xl overflow-hidden border border-white/10 shadow-inner" style="height: 460px;">
+                <div id="ga-world-map" class="w-full h-full"></div>
+
+                <!-- Floating Google Analytics-Style Realtime Overlay (Top-Left) -->
+                <div class="absolute top-3.5 left-3.5 z-[400] p-3.5 rounded-2xl bg-[#0B0E17]/90 backdrop-blur-md border border-white/10 shadow-xl w-52 pointer-events-auto">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Realtime Active</span>
+                        <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            LIVE
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-2 mt-1">
+                        <span class="text-2xl font-black text-white font-mono">{{ number_format($stats['onlineNowDevices'] ?? 0) }}</span>
+                        <span class="text-[11px] text-slate-400">online now</span>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
+                        <span class="text-slate-400">Active (24h):</span>
+                        <span class="font-bold text-cyan-300 font-mono">{{ number_format($stats['activeTodayDevices'] ?? 0) }} users</span>
+                    </div>
+                </div>
+
+                <!-- Floating Zoom & Layer Legend (Bottom-Left) -->
+                <div class="absolute bottom-3.5 left-3.5 z-[400] px-3 py-2 rounded-xl bg-[#0B0E17]/90 backdrop-blur-md border border-white/10 flex flex-wrap items-center gap-3 text-[10px] text-slate-300 pointer-events-auto">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-teal-400 shadow shadow-teal-400"></span>
+                        <span>Country Hub</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow shadow-emerald-400"></span>
+                        <span>Online Device</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow shadow-amber-400"></span>
+                        <span>Registered Device</span>
+                    </div>
+                    <button type="button" onclick="toggleAlwaysShowDevices()" id="btn-toggle-devices" class="ml-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-all">
+                        Show All Dots
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right 4 Columns: Google Analytics Geo Inspector & Interactive Drilldown -->
+        <div class="lg:col-span-4 p-5 sm:p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                            <span>🎯 Geo Drill-Down Inspector</span>
+                        </h3>
+                        <p class="text-[11px] text-slate-400">Click any map dot or country below to zoom & inspect</p>
+                    </div>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">GA4 View</span>
+                </div>
+
+                <!-- Dynamic Selected Country / Device Card -->
+                <div id="geo-inspector-card" class="p-4 rounded-2xl bg-gradient-to-br from-teal-500/10 via-cyan-500/5 to-transparent border border-teal-500/30 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2.5">
+                            <span id="insp-flag" class="text-3xl">{{ $topCountry->flag ?? '🌍' }}</span>
+                            <div>
+                                <div id="insp-title" class="text-sm font-black text-white">{{ $topCountry->country ?? 'Global Audience' }}</div>
+                                <div id="insp-subtitle" class="text-[11px] text-teal-300 font-mono">Primary Regional Hub ({{ $topCountry->country_code ?? 'ALL' }})</div>
+                            </div>
+                        </div>
+                        <span id="insp-badge" class="px-2 py-0.5 rounded-lg text-xs font-bold font-mono bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                            {{ $topCountry->share_pct ?? 100 }}%
+                        </span>
+                    </div>
+
+                    <div id="insp-metrics" class="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center">
+                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                            <span class="text-[10px] text-slate-400 block">Devices</span>
+                            <span id="insp-devices" class="text-xs font-black text-white font-mono">{{ number_format($topCountry->device_count ?? $stats['totalDevices']) }}</span>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                            <span class="text-[10px] text-slate-400 block">Active 24h</span>
+                            <span id="insp-active" class="text-xs font-black text-emerald-400 font-mono">{{ number_format($topCountry->active_today ?? ($stats['activeTodayDevices'] ?? 0)) }}</span>
+                        </div>
+                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                            <span class="text-[10px] text-slate-400 block">Watch Time</span>
+                            <span id="insp-watch" class="text-xs font-black text-purple-300 font-mono">{{ $topCountry->formatted_watch_time ?? $stats['totalWatchTime'] }}</span>
+                        </div>
+                    </div>
+
+                    <div id="insp-action-row" class="pt-1 flex items-center justify-between gap-2">
+                        @if($topCountry)
+                            <button type="button" onclick="focusCountryOnMap('{{ $topCountry->country_code }}')" class="w-full py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                                <span>🔍 Zoom into {{ $topCountry->country }} Devices</span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+
+                <!-- Interactive Country List (Click to Fly/Zoom on Map) -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
+                        <span>Country / Territory</span>
+                        <span>Users (% Share)</span>
+                    </div>
+
+                    <div class="space-y-1.5 max-h-[235px] overflow-y-auto pr-1">
+                        @forelse($countries as $c)
+                            <button type="button"
+                                    onclick="focusCountryOnMap('{{ $c->country_code }}')"
+                                    class="w-full text-left p-2.5 rounded-xl bg-white/[0.02] hover:bg-teal-500/10 border border-white/5 hover:border-teal-500/30 transition-all group">
+                                <div class="flex items-center justify-between text-xs">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-lg">{{ $c->flag }}</span>
+                                        <span class="font-bold text-white group-hover:text-teal-300 truncate">{{ $c->country }}</span>
+                                        <span class="text-[10px] font-mono text-slate-500">({{ $c->country_code }})</span>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0 font-mono">
+                                        <span class="font-bold text-white">{{ number_format($c->device_count) }}</span>
+                                        <span class="text-[10px] text-teal-400 w-11 text-right">{{ $c->share_pct }}%</span>
+                                    </div>
+                                </div>
+                                <div class="w-full bg-white/5 rounded-full h-1 mt-1.5 overflow-hidden">
+                                    <div class="bg-gradient-to-r from-teal-500 to-cyan-400 h-full rounded-full" style="width: {{ max(3, $c->share_pct) }}%"></div>
+                                </div>
+                            </button>
+                        @empty
+                            <div class="py-6 text-center text-xs text-slate-500">No country data available yet.</div>
+                        @endforelse
+                    </div>
+                </div>
+            </div>
+
+            <!-- Platform Ecosystem Mini Bar -->
+            <div class="pt-3 border-t border-white/10 space-y-2">
+                @php
+                    $totPlat = max(1, ($stats['androidTotal'] ?? 0) + ($stats['iosTotal'] ?? 0));
+                    $andPct = round((($stats['androidTotal'] ?? 0) / $totPlat) * 100, 1);
+                    $iosPct = round((($stats['iosTotal'] ?? 0) / $totPlat) * 100, 1);
+                @endphp
+                <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-emerald-400 font-bold font-mono">🤖 Android: {{ $andPct }}% ({{ $stats['androidTotal'] ?? 0 }})</span>
+                    <span class="text-sky-400 font-bold font-mono">🍎 iOS: {{ $iosPct }}% ({{ $stats['iosTotal'] ?? 0 }})</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-white/5 overflow-hidden flex">
+                    <div class="bg-emerald-500 h-full" style="width: {{ $andPct }}%"></div>
+                    <div class="bg-sky-400 h-full" style="width: {{ $iosPct }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GOOGLE ANALYTICS 7-DAY ACTIVE USERS & ACQUISITION VELOCITY CHARTS -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold text-white flex items-center gap-2">
+                        <span>📈 7-Day Active Users & New Device Acquisition</span>
+                    </h3>
+                    <p class="text-xs text-slate-400">Daily active audience vs newly onboarded devices across all territories.</p>
+                </div>
+                <span class="text-[10px] font-mono text-teal-300 bg-teal-500/10 px-2.5 py-1 rounded-lg border border-teal-500/20">GA4 Engagement</span>
+            </div>
+            <div class="h-56">
+                <canvas id="gaTrafficTrendChart"></canvas>
+            </div>
+        </div>
+
+        <div class="lg:col-span-4 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl space-y-4 flex flex-col justify-between">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span>🧭 Top Regional Share Breakdown</span>
+                </h3>
+                <p class="text-xs text-slate-400">Proportional audience distribution by country.</p>
+            </div>
+            <div class="h-48 flex items-center justify-center">
+                <canvas id="gaCountryShareChart"></canvas>
+            </div>
+            <div class="text-[11px] text-slate-400 text-center font-mono">
+                {{ $stats['totalCountries'] }} Active Countries • {{ number_format($stats['totalSessions']) }} Total Sessions
+            </div>
+        </div>
+    </div>
+
     <!-- GEOGRAPHIC REACH & COUNTRY PERFORMANCE LEADERBOARD -->
     <div class="p-6 sm:p-7 rounded-3xl glass-panel space-y-5 border border-white/10 shadow-2xl">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -144,14 +402,15 @@
                     <span>🌐 Country Traffic Leaderboard</span>
                     <span class="text-[10px] px-2 py-0.5 rounded font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30">{{ $countries->count() }} Active Regions</span>
                 </h3>
-                <p class="text-xs text-slate-400 mt-0.5">Audience fleet, active devices, total watch velocity, and platform ecosystem per territory.</p>
+                <p class="text-xs text-slate-400 mt-0.5">Click any country card to zoom the world map directly into its devices.</p>
             </div>
             <span class="text-xs text-slate-400 font-mono">Sorted by Active Fleet Size</span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             @forelse($countries as $c)
-                <div class="p-4 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-teal-500/30 hover:bg-white/[0.04] transition-all space-y-3 group">
+                <div onclick="focusCountryOnMap('{{ $c->country_code }}'); document.getElementById('ga-world-map').scrollIntoView({ behavior: 'smooth', block: 'center' });"
+                     class="cursor-pointer p-4 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-teal-500/40 hover:bg-white/[0.05] transition-all space-y-3 group">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2.5">
                             <span class="text-3xl group-hover:scale-110 transition-transform">{{ $c->flag }}</span>
@@ -437,4 +696,362 @@
     </div>
 
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const mapCountries = @json($countries);
+    const mapDevices = @json($mapDevices ?? []);
+    const dailyTrend = @json($dailyTrafficTrend ?? []);
+
+    let activeFilter = 'all';
+    let forceShowDevices = false;
+
+    // Initialize Leaflet Map
+    const map = L.map('ga-world-map', {
+        center: [4.0, 28.0],
+        zoom: 2,
+        minZoom: 2,
+        maxZoom: 15,
+        zoomControl: true,
+        worldCopyJump: true,
+    });
+
+    // Dark Analytics Basemap (CartoDB Dark Matter)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd',
+        maxZoom: 19,
+    }).addTo(map);
+
+    const countryLayerGroup = L.layerGroup().addTo(map);
+    const deviceLayerGroup = L.layerGroup().addTo(map);
+
+    function updateInspectorWithCountry(c) {
+        if (!c) return;
+        document.getElementById('insp-flag').textContent = c.flag || '🌍';
+        document.getElementById('insp-title').textContent = c.country || 'Unknown';
+        document.getElementById('insp-subtitle').textContent = `Country Hub (${c.country_code}) • ${c.online_now || 0} Online Now`;
+        document.getElementById('insp-badge').textContent = `${c.share_pct}%`;
+        document.getElementById('insp-devices').textContent = Number(c.device_count || 0).toLocaleString();
+        document.getElementById('insp-active').textContent = Number(c.active_today || 0).toLocaleString();
+        document.getElementById('insp-watch').textContent = c.formatted_watch_time || '0 min';
+        document.getElementById('insp-action-row').innerHTML = `
+            <button type="button" onclick="focusCountryOnMap('${c.country_code}')" class="flex-1 py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all">
+                🔍 Zoom to ${c.country}
+            </button>
+            <a href="?country=${encodeURIComponent(c.country_code)}" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-bold transition-all">
+                Filter Table
+            </a>
+        `;
+    }
+
+    function updateInspectorWithDevice(d) {
+        if (!d) return;
+        document.getElementById('insp-flag').textContent = d.flag || '📱';
+        document.getElementById('insp-title').textContent = d.username || 'User Device';
+        document.getElementById('insp-subtitle').textContent = `${d.city}, ${d.country} (${d.country_code}) • ${d.device_name}`;
+        document.getElementById('insp-badge').textContent = d.is_online ? 'ONLINE' : d.platform;
+        document.getElementById('insp-devices').textContent = d.platform + ' v' + d.app_version;
+        document.getElementById('insp-active').textContent = d.last_active;
+        document.getElementById('insp-watch').textContent = d.watch_time || '0 min';
+        document.getElementById('insp-action-row').innerHTML = `
+            <a href="${d.url}" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white text-xs font-bold text-center transition-all block">
+                📱 Open Full Device Profile (${d.username}) &rarr;
+            </a>
+        `;
+    }
+
+    function renderMapLayers() {
+        const zoom = map.getZoom();
+        const isDeviceZoom = zoom >= 5 || forceShowDevices;
+
+        const badgeEl = document.getElementById('map-zoom-mode-badge');
+        if (badgeEl) {
+            if (isDeviceZoom) {
+                badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono';
+                badgeEl.textContent = `🔍 Zoomed Device-Level View (Zoom ${zoom}x)`;
+            } else {
+                badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30 font-mono';
+                badgeEl.textContent = `🌍 Country Cluster View (Zoom ${zoom}x)`;
+            }
+        }
+
+        countryLayerGroup.clearLayers();
+        deviceLayerGroup.clearLayers();
+
+        // 1. Render Country Dots (Always shown at world zoom; shown as subtle hubs when zoomed in)
+        mapCountries.forEach((c) => {
+            if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return;
+
+            const count = Number(c.device_count || 1);
+            const size = Math.min(48, Math.max(22, 16 + Math.sqrt(count) * 5));
+            const opacity = isDeviceZoom ? 0.45 : 1;
+
+            const iconHtml = `
+                <div style="width:${size}px;height:${size}px;opacity:${opacity};" class="relative flex items-center justify-center group">
+                    <span class="absolute inset-0 rounded-full bg-teal-400/35 ga-pulse-ring"></span>
+                    <div class="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-cyan-600 text-slate-950 font-black text-[10px] shadow-lg shadow-teal-500/50 border-2 border-white/80"
+                         style="width:${Math.max(18, size * 0.72)}px;height:${Math.max(18, size * 0.72)}px;">
+                        ${count}
+                    </div>
+                    <div class="absolute -bottom-5 whitespace-nowrap px-1.5 py-0.5 rounded bg-[#0B0E17]/90 border border-white/15 text-[9px] font-bold text-white shadow">
+                        ${c.flag} ${c.country_code}
+                    </div>
+                </div>
+            `;
+
+            const marker = L.marker([c.lat, c.lng], {
+                icon: L.divIcon({
+                    className: 'bg-transparent border-0',
+                    html: iconHtml,
+                    iconSize: [size, size],
+                    iconAnchor: [size / 2, size / 2],
+                }),
+            });
+
+            const popupHtml = `
+                <div class="p-2.5 min-w-[210px] space-y-2">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-2xl">${c.flag}</span>
+                            <div>
+                                <div class="text-xs font-black text-white">${c.country}</div>
+                                <div class="text-[10px] font-mono text-teal-400">${c.country_code} • ${c.share_pct}% Global Share</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                        <div class="text-slate-400">Total Devices: <span class="text-white font-bold">${c.device_count}</span></div>
+                        <div class="text-slate-400">Online Now: <span class="text-emerald-400 font-bold">${c.online_now || 0}</span></div>
+                        <div class="text-slate-400">Active 24h: <span class="text-cyan-300 font-bold">${c.active_today || 0}</span></div>
+                        <div class="text-slate-400">Watch Time: <span class="text-purple-300 font-bold">${c.formatted_watch_time}</span></div>
+                    </div>
+                    <div class="text-[10px] text-slate-400 font-mono flex justify-between pt-1 border-t border-white/10">
+                        <span>🤖 Android: ${c.android_count}</span>
+                        <span>🍎 iOS: ${c.ios_count}</span>
+                    </div>
+                    <button type="button" onclick="focusCountryOnMap('${c.country_code}')" class="w-full mt-1 py-1.5 px-2.5 rounded-lg bg-teal-500/25 hover:bg-teal-500/40 text-teal-200 border border-teal-500/40 text-[11px] font-bold transition-all">
+                        🔍 Zoom In to View Devices
+                    </button>
+                </div>
+            `;
+
+            marker.bindPopup(popupHtml);
+            marker.on('click', () => {
+                updateInspectorWithCountry(c);
+            });
+
+            countryLayerGroup.addLayer(marker);
+        });
+
+        // 2. Render Individual Device Dots when zoomed in (zoom >= 5) or when toggled on
+        if (isDeviceZoom) {
+            const filteredDevices = mapDevices.filter((d) => {
+                if (activeFilter === 'online') return d.is_online;
+                if (activeFilter === 'android') return d.platform === 'ANDROID';
+                if (activeFilter === 'ios') return d.platform === 'IOS';
+                return true;
+            });
+
+            filteredDevices.forEach((d) => {
+                if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
+
+                const dotColor = d.is_online
+                    ? 'bg-emerald-400 shadow-emerald-400/80'
+                    : (d.active_today ? 'bg-cyan-400 shadow-cyan-400/70' : 'bg-amber-400 shadow-amber-400/70');
+
+                const pulseHtml = d.is_online
+                    ? `<span class="absolute inset-0 rounded-full bg-emerald-400/60 ga-pulse-ring"></span>`
+                    : '';
+
+                const deviceIconHtml = `
+                    <div class="relative w-4 h-4 flex items-center justify-center">
+                        ${pulseHtml}
+                        <span class="relative z-10 w-3 h-3 rounded-full ${dotColor} border-2 border-[#0B0E17] shadow-md"></span>
+                    </div>
+                `;
+
+                const dMarker = L.marker([d.lat, d.lng], {
+                    icon: L.divIcon({
+                        className: 'bg-transparent border-0',
+                        html: deviceIconHtml,
+                        iconSize: [16, 16],
+                        iconAnchor: [8, 8],
+                    }),
+                });
+
+                const dPopupHtml = `
+                    <div class="p-2.5 min-w-[220px] space-y-2">
+                        <div class="flex items-center justify-between border-b border-white/10 pb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">${d.flag}</span>
+                                <div>
+                                    <div class="text-xs font-black text-white">${d.username}</div>
+                                    <div class="text-[10px] font-mono text-cyan-300">${d.city}, ${d.country} (${d.country_code})</div>
+                                </div>
+                            </div>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${d.is_online ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-white/10 text-slate-300'}">
+                                ${d.is_online ? '● ONLINE' : d.last_active}
+                            </span>
+                        </div>
+                        <div class="space-y-1 text-[11px] font-mono">
+                            <div class="flex justify-between"><span class="text-slate-400">Device:</span> <span class="text-white font-bold">${d.device_name}</span></div>
+                            <div class="flex justify-between"><span class="text-slate-400">OS / App:</span> <span class="text-emerald-300 font-bold">${d.os_version} • v${d.app_version}</span></div>
+                            <div class="flex justify-between"><span class="text-slate-400">Watch Time:</span> <span class="text-purple-300 font-bold">${d.watch_time}</span></div>
+                            <div class="flex justify-between"><span class="text-slate-400">Sessions:</span> <span class="text-white font-bold">${d.sessions}</span></div>
+                        </div>
+                        <a href="${d.url}" class="block w-full mt-1 py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-center text-[11px] font-bold">
+                            Inspect Device Telemetry &rarr;
+                        </a>
+                    </div>
+                `;
+
+                dMarker.bindPopup(dPopupHtml);
+                dMarker.on('click', () => {
+                    updateInspectorWithDevice(d);
+                });
+
+                deviceLayerGroup.addLayer(dMarker);
+            });
+        }
+    }
+
+    map.on('zoomend', renderMapLayers);
+    renderMapLayers();
+
+    // Global helper functions for buttons
+    window.focusCountryOnMap = function (countryCode) {
+        const target = mapCountries.find((c) => c.country_code === countryCode);
+        if (target && typeof target.lat === 'number' && typeof target.lng === 'number') {
+            updateInspectorWithCountry(target);
+            map.flyTo([target.lat, target.lng], 6, { duration: 1.1 });
+        }
+    };
+
+    window.resetWorldView = function () {
+        forceShowDevices = false;
+        const btn = document.getElementById('btn-toggle-devices');
+        if (btn) btn.textContent = 'Show All Dots';
+        map.flyTo([4.0, 28.0], 2, { duration: 1.0 });
+    };
+
+    window.toggleAlwaysShowDevices = function () {
+        forceShowDevices = !forceShowDevices;
+        const btn = document.getElementById('btn-toggle-devices');
+        if (btn) {
+            btn.textContent = forceShowDevices ? 'Hide Device Dots' : 'Show All Dots';
+            btn.className = forceShowDevices
+                ? 'ml-1 px-2 py-0.5 rounded bg-teal-500 text-slate-950 font-bold transition-all'
+                : 'ml-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-all';
+        }
+        renderMapLayers();
+    };
+
+    window.setMapFilter = function (filter) {
+        activeFilter = filter;
+        ['all', 'online', 'android', 'ios'].forEach((key) => {
+            const el = document.getElementById('btn-filter-' + key);
+            if (!el) return;
+            if (key === filter) {
+                el.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 transition-all flex items-center gap-1';
+            } else {
+                el.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-1';
+            }
+        });
+        if (filter !== 'all' && map.getZoom() < 5) {
+            forceShowDevices = true;
+            const btn = document.getElementById('btn-toggle-devices');
+            if (btn) btn.textContent = 'Hide Device Dots';
+        }
+        renderMapLayers();
+    };
+
+    // Initialize Google Analytics 7-Day Active Users vs New Users Chart
+    if (typeof Chart !== 'undefined') {
+        const trendCtx = document.getElementById('gaTrafficTrendChart');
+        if (trendCtx && dailyTrend.length > 0) {
+            new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: dailyTrend.map((d) => d.label),
+                    datasets: [
+                        {
+                            label: 'Active Users',
+                            data: dailyTrend.map((d) => d.active),
+                            borderColor: '#14b8a6',
+                            backgroundColor: 'rgba(20, 184, 166, 0.16)',
+                            borderWidth: 2.5,
+                            fill: true,
+                            tension: 0.38,
+                            pointRadius: 4,
+                            pointBackgroundColor: '#14b8a6',
+                        },
+                        {
+                            label: 'New Devices',
+                            data: dailyTrend.map((d) => d.new_users),
+                            borderColor: '#38bdf8',
+                            backgroundColor: 'rgba(56, 189, 248, 0.08)',
+                            borderWidth: 2,
+                            borderDash: [4, 4],
+                            fill: true,
+                            tension: 0.38,
+                            pointRadius: 3,
+                            pointBackgroundColor: '#38bdf8',
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#cbd5e1', font: { size: 11 } },
+                        },
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255,255,255,0.04)' },
+                            ticks: { color: '#94a3b8', font: { size: 10 } },
+                        },
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255,255,255,0.05)' },
+                            ticks: { color: '#94a3b8', font: { size: 10 }, precision: 0 },
+                        },
+                    },
+                },
+            });
+        }
+
+        const shareCtx = document.getElementById('gaCountryShareChart');
+        if (shareCtx && mapCountries.length > 0) {
+            const topSlice = mapCountries.slice(0, 6);
+            new Chart(shareCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: topSlice.map((c) => `${c.country} (${c.country_code})`),
+                    datasets: [
+                        {
+                            data: topSlice.map((c) => c.device_count),
+                            backgroundColor: ['#14b8a6', '#06b6d4', '#8b5cf6', '#f59e0b', '#ec4899', '#3b82f6'],
+                            borderColor: '#0A0B10',
+                            borderWidth: 2,
+                        },
+                    ],
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '66%',
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: { color: '#cbd5e1', font: { size: 10 }, boxWidth: 10 },
+                        },
+                    },
+                },
+            });
+        }
+    }
+});
+</script>
 @endsection
