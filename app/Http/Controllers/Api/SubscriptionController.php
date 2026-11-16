@@ -613,20 +613,14 @@ class SubscriptionController extends Controller
         return response()->json(["status" => "ignored"]);
     }
     /**
-     * Standard cURL options forcing IPv4 + HTTP/1.1 + TCP Keep-Alive to prevent IPv6/ALPN stalls on Linux servers
+     * Standard Guzzle options forcing IPv4 + HTTP/1.1 to prevent IPv6/ALPN stalls on Linux servers
      */
     private function fastCurlOptions(): array
     {
-        $curlOpts = [
-            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            CURLOPT_TCP_KEEPALIVE => 1,
-            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-            CURLOPT_DNS_CACHE_TIMEOUT => 600,
+        return [
+            'force_ip_resolve' => 'v4',
+            'version' => 1.1,
         ];
-        if (defined('CURLOPT_TCP_NODELAY')) {
-            $curlOpts[CURLOPT_TCP_NODELAY] = 1;
-        }
-        return ['curl' => $curlOpts];
     }
 
     /**
