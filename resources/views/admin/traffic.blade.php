@@ -143,18 +143,21 @@
         #ga-world-map {
             background: #080B11;
             z-index: 10;
+            width: 100%;
+            height: 100%;
         }
         .leaflet-container {
             font-family: 'Outfit', sans-serif !important;
+            background: #080B11 !important;
         }
         .leaflet-popup-content-wrapper {
             background: rgba(14, 17, 26, 0.96) !important;
             color: #f8fafc !important;
-            border: 1px solid rgba(20, 184, 166, 0.35) !important;
+            border: 1px solid rgba(20, 184, 166, 0.45) !important;
             border-radius: 16px !important;
             box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.85) !important;
             backdrop-filter: blur(16px);
-            padding: 2px !important;
+            padding: 4px !important;
         }
         .leaflet-popup-tip {
             background: rgba(14, 17, 26, 0.96) !important;
@@ -163,12 +166,122 @@
             display: none !important;
         }
         @keyframes gaPulseRing {
-            0% { transform: scale(0.85); opacity: 0.9; }
-            70% { transform: scale(2.35); opacity: 0; }
-            100% { transform: scale(2.35); opacity: 0; }
+            0% { transform: scale(0.85); opacity: 0.85; }
+            70% { transform: scale(2.4); opacity: 0; }
+            100% { transform: scale(2.4); opacity: 0; }
         }
-        .ga-pulse-ring {
-            animation: gaPulseRing 2.1s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        .ga-country-marker {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .ga-country-pulse {
+            position: absolute;
+            border-radius: 9999px;
+            background: rgba(20, 184, 166, 0.38);
+            animation: gaPulseRing 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+            pointer-events: none;
+        }
+        .ga-country-bubble {
+            position: relative;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #2dd4bf 0%, #0891b2 100%);
+            color: #041318;
+            font-weight: 900;
+            font-size: 11px;
+            border: 2px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 0 18px rgba(20, 184, 166, 0.75);
+        }
+        .ga-country-label {
+            margin-top: 4px;
+            white-space: nowrap;
+            padding: 2px 6px;
+            border-radius: 6px;
+            background: rgba(10, 13, 22, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 800;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+        }
+        .ga-device-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+        }
+        .ga-device-dot {
+            position: relative;
+            z-index: 10;
+            width: 12px;
+            height: 12px;
+            border-radius: 9999px;
+            border: 2px solid #0B0E17;
+            transition: transform 0.15s ease;
+        }
+        .ga-device-wrapper:hover .ga-device-dot {
+            transform: scale(1.35);
+        }
+        .ga-device-pulse {
+            position: absolute;
+            left: -4px;
+            top: -4px;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            animation: gaPulseRing 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+            pointer-events: none;
+        }
+        .ga-device-tag {
+            margin-left: 6px;
+            white-space: nowrap;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: rgba(11, 14, 23, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #f8fafc;
+            font-size: 10px;
+            font-weight: 700;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+        }
+        .ga-map-overlay-top {
+            position: absolute;
+            top: 14px;
+            left: 54px;
+            z-index: 500;
+            padding: 12px 14px;
+            border-radius: 16px;
+            background: rgba(11, 14, 23, 0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+            width: 205px;
+            pointer-events: auto;
+        }
+        .ga-map-overlay-bottom {
+            position: absolute;
+            bottom: 14px;
+            left: 14px;
+            z-index: 500;
+            padding: 8px 12px;
+            border-radius: 12px;
+            background: rgba(11, 14, 23, 0.92);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 12px;
+            font-size: 11px;
+            color: #cbd5e1;
+            pointer-events: auto;
         }
     </style>
 
@@ -216,15 +329,15 @@
             </div>
 
             <!-- Map Canvas Container -->
-            <div class="relative rounded-2xl overflow-hidden border border-white/10 shadow-inner" style="height: 460px;">
-                <div id="ga-world-map" class="w-full h-full"></div>
+            <div class="relative rounded-2xl overflow-hidden border border-white/10 shadow-inner" style="height: 480px; position: relative;">
+                <div id="ga-world-map"></div>
 
                 <!-- Floating Google Analytics-Style Realtime Overlay (Top-Left) -->
-                <div class="absolute top-3.5 left-3.5 z-[400] p-3.5 rounded-2xl bg-[#0B0E17]/90 backdrop-blur-md border border-white/10 shadow-xl w-52 pointer-events-auto">
+                <div class="ga-map-overlay-top">
                     <div class="flex items-center justify-between">
                         <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Realtime Active</span>
                         <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
-                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block;"></span>
                             LIVE
                         </span>
                     </div>
@@ -239,22 +352,23 @@
                 </div>
 
                 <!-- Floating Zoom & Layer Legend (Bottom-Left) -->
-                <div class="absolute bottom-3.5 left-3.5 z-[400] px-3 py-2 rounded-xl bg-[#0B0E17]/90 backdrop-blur-md border border-white/10 flex flex-wrap items-center gap-3 text-[10px] text-slate-300 pointer-events-auto">
+                <div class="ga-map-overlay-bottom">
                     <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-teal-400 shadow shadow-teal-400"></span>
-                        <span>Country Hub</span>
+                        <span style="width:10px;height:10px;border-radius:999px;background:#14b8a6;display:inline-block;box-shadow:0 0 8px #14b8a6;"></span>
+                        <span>Country Hub ({{ $countries->count() }})</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow shadow-emerald-400"></span>
+                        <span style="width:10px;height:10px;border-radius:999px;background:#10b981;display:inline-block;box-shadow:0 0 8px #10b981;"></span>
                         <span>Online Device</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow shadow-amber-400"></span>
-                        <span>Registered Device</span>
+                        <span style="width:10px;height:10px;border-radius:999px;background:#38bdf8;display:inline-block;box-shadow:0 0 8px #38bdf8;"></span>
+                        <span>Active 24h</span>
                     </div>
-                    <button type="button" onclick="toggleAlwaysShowDevices()" id="btn-toggle-devices" class="ml-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold transition-all">
-                        Show All Dots
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <span style="width:10px;height:10px;border-radius:999px;background:#f59e0b;display:inline-block;box-shadow:0 0 8px #f59e0b;"></span>
+                        <span>Registered Device ({{ count($mapDevices ?? []) }})</span>
+                    </div>
                 </div>
             </div>
         </div>
@@ -782,75 +896,154 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function renderMapLayers() {
         const zoom = map.getZoom();
-        const isDeviceZoom = zoom >= 5 || forceShowDevices;
+        const isDeviceZoom = zoom >= 4;
 
         const badgeEl = document.getElementById('map-zoom-mode-badge');
         if (badgeEl) {
             if (isDeviceZoom) {
                 badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono';
-                badgeEl.textContent = `🔍 Zoomed Device-Level View (Zoom ${zoom}x)`;
+                badgeEl.textContent = `🔍 Zoomed Device-Level View (Zoom ${zoom}x • ${mapDevices.length} Devices)`;
             } else {
                 badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30 font-mono';
-                badgeEl.textContent = `🌍 Country Cluster View (Zoom ${zoom}x)`;
+                badgeEl.textContent = `🌍 Global Overview (Zoom ${zoom}x • ${mapCountries.length} Countries, ${mapDevices.length} Devices)`;
             }
         }
 
         countryLayerGroup.clearLayers();
         deviceLayerGroup.clearLayers();
 
-        // 1. Render Country Dots (Always shown at world zoom; shown as subtle hubs when zoomed in)
+        // 1. Render Individual Device Dots at ALL zoom levels (with detailed labels when zoomed in >= 4)
+        const filteredDevices = mapDevices.filter((d) => {
+            if (activeFilter === 'online') return d.is_online;
+            if (activeFilter === 'android') return d.platform === 'ANDROID';
+            if (activeFilter === 'ios') return d.platform === 'IOS';
+            return true;
+        });
+
+        filteredDevices.forEach((d) => {
+            if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
+
+            const bgHex = d.is_online
+                ? '#10b981'
+                : (d.active_today ? '#38bdf8' : '#f59e0b');
+            const glowHex = d.is_online
+                ? 'rgba(16, 185, 129, 0.85)'
+                : (d.active_today ? 'rgba(56, 189, 248, 0.75)' : 'rgba(245, 158, 11, 0.75)');
+
+            const pulseHtml = d.is_online
+                ? `<span class="ga-device-pulse" style="background:rgba(16,185,129,0.5);"></span>`
+                : '';
+
+            const labelHtml = zoom >= 5
+                ? `<span class="ga-device-tag">${d.flag} ${d.username} <span style="color:#2dd4bf;">(${d.country})</span></span>`
+                : '';
+
+            const deviceIconHtml = `
+                <div class="ga-device-wrapper">
+                    ${pulseHtml}
+                    <span class="ga-device-dot" style="background:${bgHex};box-shadow:0 0 10px ${glowHex};"></span>
+                    ${labelHtml}
+                </div>
+            `;
+
+            const dMarker = L.marker([d.lat, d.lng], {
+                icon: L.divIcon({
+                    className: '',
+                    html: deviceIconHtml,
+                    iconSize: [14, 14],
+                    iconAnchor: [7, 7],
+                }),
+            });
+
+            const dPopupHtml = `
+                <div style="padding:10px;min-width:225px;font-family:'Outfit',sans-serif;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;margin-bottom:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span style="font-size:22px;">${d.flag}</span>
+                            <div>
+                                <div style="font-size:13px;font-weight:800;color:#ffffff;">${d.username}</div>
+                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${d.city}, ${d.country} (${d.country_code})</div>
+                            </div>
+                        </div>
+                        <span style="padding:2px 6px;border-radius:6px;font-size:10px;font-weight:800;background:${d.is_online ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.1)'};color:${d.is_online ? '#34d399' : '#cbd5e1'};">
+                            ${d.is_online ? '● ONLINE' : d.last_active}
+                        </span>
+                    </div>
+                    <div style="display:grid;gap:4px;font-size:11px;font-family:monospace;color:#94a3b8;margin-bottom:10px;">
+                        <div style="display:flex;justify-content:space-between;"><span>Country:</span> <strong style="color:#ffffff;">${d.flag} ${d.country}</strong></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Device:</span> <strong style="color:#ffffff;">${d.device_name}</strong></div>
+                        <div style="display:flex;justify-content:space-between;"><span>OS / App:</span> <strong style="color:#34d399;">${d.os_version} • v${d.app_version}</strong></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Watch Time:</span> <strong style="color:#c084fc;">${d.watch_time}</strong></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Sessions:</span> <strong style="color:#ffffff;">${d.sessions}</strong></div>
+                    </div>
+                    <a href="${d.url}" style="display:block;width:100%;padding:7px 10px;border-radius:8px;background:linear-gradient(90deg,#0d9488,#0891b2);color:#ffffff;text-align:center;font-size:11px;font-weight:800;text-decoration:none;">
+                        Inspect Device Profile &rarr;
+                    </a>
+                </div>
+            `;
+
+            dMarker.bindPopup(dPopupHtml);
+            dMarker.on('click', () => {
+                updateInspectorWithDevice(d);
+            });
+
+            deviceLayerGroup.addLayer(dMarker);
+        });
+
+        // 2. Render Country Hub Markers (prominent at world zoom; subtle when zoomed in)
         mapCountries.forEach((c) => {
             if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return;
 
             const count = Number(c.device_count || 1);
-            const size = Math.min(48, Math.max(22, 16 + Math.sqrt(count) * 5));
-            const opacity = isDeviceZoom ? 0.45 : 1;
+            const bubbleSize = Math.min(44, Math.max(26, Math.round(20 + Math.sqrt(count) * 4)));
+            const pulseSize = bubbleSize + 16;
+            const opacity = zoom >= 6 ? 0.55 : 1;
 
             const iconHtml = `
-                <div style="width:${size}px;height:${size}px;opacity:${opacity};" class="relative flex items-center justify-center group">
-                    <span class="absolute inset-0 rounded-full bg-teal-400/35 ga-pulse-ring"></span>
-                    <div class="relative z-10 flex items-center justify-center rounded-full bg-gradient-to-br from-teal-400 to-cyan-600 text-slate-950 font-black text-[10px] shadow-lg shadow-teal-500/50 border-2 border-white/80"
-                         style="width:${Math.max(18, size * 0.72)}px;height:${Math.max(18, size * 0.72)}px;">
+                <div class="ga-country-marker" style="opacity:${opacity};">
+                    <span class="ga-country-pulse" style="width:${pulseSize}px;height:${pulseSize}px;top:-8px;"></span>
+                    <div class="ga-country-bubble" style="width:${bubbleSize}px;height:${bubbleSize}px;">
                         ${count}
                     </div>
-                    <div class="absolute -bottom-5 whitespace-nowrap px-1.5 py-0.5 rounded bg-[#0B0E17]/90 border border-white/15 text-[9px] font-bold text-white shadow">
-                        ${c.flag} ${c.country_code}
+                    <div class="ga-country-label">
+                        ${c.flag} ${c.country} (${c.country_code})
                     </div>
                 </div>
             `;
 
             const marker = L.marker([c.lat, c.lng], {
                 icon: L.divIcon({
-                    className: 'bg-transparent border-0',
+                    className: '',
                     html: iconHtml,
-                    iconSize: [size, size],
-                    iconAnchor: [size / 2, size / 2],
+                    iconSize: [bubbleSize + 40, bubbleSize + 28],
+                    iconAnchor: [(bubbleSize + 40) / 2, bubbleSize / 2],
                 }),
+                zIndexOffset: zoom >= 5 ? -100 : 500,
             });
 
             const popupHtml = `
-                <div class="p-2.5 min-w-[210px] space-y-2">
-                    <div class="flex items-center justify-between border-b border-white/10 pb-2">
-                        <div class="flex items-center gap-2">
-                            <span class="text-2xl">${c.flag}</span>
+                <div style="padding:10px;min-width:220px;font-family:'Outfit',sans-serif;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;margin-bottom:8px;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <span style="font-size:24px;">${c.flag}</span>
                             <div>
-                                <div class="text-xs font-black text-white">${c.country}</div>
-                                <div class="text-[10px] font-mono text-teal-400">${c.country_code} • ${c.share_pct}% Global Share</div>
+                                <div style="font-size:13px;font-weight:800;color:#ffffff;">${c.country}</div>
+                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${c.country_code} • ${c.share_pct}% Global Share</div>
                             </div>
                         </div>
                     </div>
-                    <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
-                        <div class="text-slate-400">Total Devices: <span class="text-white font-bold">${c.device_count}</span></div>
-                        <div class="text-slate-400">Online Now: <span class="text-emerald-400 font-bold">${c.online_now || 0}</span></div>
-                        <div class="text-slate-400">Active 24h: <span class="text-cyan-300 font-bold">${c.active_today || 0}</span></div>
-                        <div class="text-slate-400">Watch Time: <span class="text-purple-300 font-bold">${c.formatted_watch_time}</span></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11px;font-family:monospace;color:#94a3b8;margin-bottom:8px;">
+                        <div>Devices: <strong style="color:#ffffff;">${c.device_count}</strong></div>
+                        <div>Online: <strong style="color:#34d399;">${c.online_now || 0}</strong></div>
+                        <div>Active 24h: <strong style="color:#38bdf8;">${c.active_today || 0}</strong></div>
+                        <div>Watch: <strong style="color:#c084fc;">${c.formatted_watch_time}</strong></div>
                     </div>
-                    <div class="text-[10px] text-slate-400 font-mono flex justify-between pt-1 border-t border-white/10">
+                    <div style="display:flex;justify-content:space-between;font-size:10px;font-family:monospace;color:#94a3b8;border-top:1px solid rgba(255,255,255,0.1);padding-top:6px;margin-bottom:8px;">
                         <span>🤖 Android: ${c.android_count}</span>
                         <span>🍎 iOS: ${c.ios_count}</span>
                     </div>
-                    <button type="button" onclick="focusCountryOnMap('${c.country_code}')" class="w-full mt-1 py-1.5 px-2.5 rounded-lg bg-teal-500/25 hover:bg-teal-500/40 text-teal-200 border border-teal-500/40 text-[11px] font-bold transition-all">
-                        🔍 Zoom In to View Devices
+                    <button type="button" onclick="focusCountryOnMap('${c.country_code}')" style="width:100%;padding:7px 10px;border-radius:8px;background:rgba(20,184,166,0.25);border:1px solid rgba(20,184,166,0.5);color:#5eead4;font-size:11px;font-weight:800;cursor:pointer;">
+                        🔍 Zoom In to View ${c.country} Devices
                     </button>
                 </div>
             `;
@@ -858,81 +1051,13 @@ document.addEventListener('DOMContentLoaded', function () {
             marker.bindPopup(popupHtml);
             marker.on('click', () => {
                 updateInspectorWithCountry(c);
+                if (map.getZoom() < 5) {
+                    map.flyTo([c.lat, c.lng], 6, { duration: 1.0 });
+                }
             });
 
             countryLayerGroup.addLayer(marker);
         });
-
-        // 2. Render Individual Device Dots when zoomed in (zoom >= 5) or when toggled on
-        if (isDeviceZoom) {
-            const filteredDevices = mapDevices.filter((d) => {
-                if (activeFilter === 'online') return d.is_online;
-                if (activeFilter === 'android') return d.platform === 'ANDROID';
-                if (activeFilter === 'ios') return d.platform === 'IOS';
-                return true;
-            });
-
-            filteredDevices.forEach((d) => {
-                if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
-
-                const dotColor = d.is_online
-                    ? 'bg-emerald-400 shadow-emerald-400/80'
-                    : (d.active_today ? 'bg-cyan-400 shadow-cyan-400/70' : 'bg-amber-400 shadow-amber-400/70');
-
-                const pulseHtml = d.is_online
-                    ? `<span class="absolute inset-0 rounded-full bg-emerald-400/60 ga-pulse-ring"></span>`
-                    : '';
-
-                const deviceIconHtml = `
-                    <div class="relative w-4 h-4 flex items-center justify-center">
-                        ${pulseHtml}
-                        <span class="relative z-10 w-3 h-3 rounded-full ${dotColor} border-2 border-[#0B0E17] shadow-md"></span>
-                    </div>
-                `;
-
-                const dMarker = L.marker([d.lat, d.lng], {
-                    icon: L.divIcon({
-                        className: 'bg-transparent border-0',
-                        html: deviceIconHtml,
-                        iconSize: [16, 16],
-                        iconAnchor: [8, 8],
-                    }),
-                });
-
-                const dPopupHtml = `
-                    <div class="p-2.5 min-w-[220px] space-y-2">
-                        <div class="flex items-center justify-between border-b border-white/10 pb-2">
-                            <div class="flex items-center gap-2">
-                                <span class="text-xl">${d.flag}</span>
-                                <div>
-                                    <div class="text-xs font-black text-white">${d.username}</div>
-                                    <div class="text-[10px] font-mono text-cyan-300">${d.city}, ${d.country} (${d.country_code})</div>
-                                </div>
-                            </div>
-                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${d.is_online ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-white/10 text-slate-300'}">
-                                ${d.is_online ? '● ONLINE' : d.last_active}
-                            </span>
-                        </div>
-                        <div class="space-y-1 text-[11px] font-mono">
-                            <div class="flex justify-between"><span class="text-slate-400">Device:</span> <span class="text-white font-bold">${d.device_name}</span></div>
-                            <div class="flex justify-between"><span class="text-slate-400">OS / App:</span> <span class="text-emerald-300 font-bold">${d.os_version} • v${d.app_version}</span></div>
-                            <div class="flex justify-between"><span class="text-slate-400">Watch Time:</span> <span class="text-purple-300 font-bold">${d.watch_time}</span></div>
-                            <div class="flex justify-between"><span class="text-slate-400">Sessions:</span> <span class="text-white font-bold">${d.sessions}</span></div>
-                        </div>
-                        <a href="${d.url}" class="block w-full mt-1 py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-teal-600 to-cyan-600 text-white text-center text-[11px] font-bold">
-                            Inspect Device Telemetry &rarr;
-                        </a>
-                    </div>
-                `;
-
-                dMarker.bindPopup(dPopupHtml);
-                dMarker.on('click', () => {
-                    updateInspectorWithDevice(d);
-                });
-
-                deviceLayerGroup.addLayer(dMarker);
-            });
-        }
     }
 
     map.on('zoomend', renderMapLayers);
