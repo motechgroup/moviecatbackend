@@ -508,33 +508,66 @@
                         </div>
                     </div>
 
-                    <!-- 3. FLUTTERWAVE (EAST AFRICA) -->
-                    <div class="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
+                    <!-- 3. FLUTTERWAVE (V4 OAUTH 2.0 & REGIONAL) -->
+                    <div class="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4">
                         <div class="flex items-center justify-between flex-wrap gap-2">
-                            <label class="flex items-center gap-2.5 text-xs text-white cursor-pointer font-bold">
-                                <input type="checkbox" name="gateway_flutterwave_enabled" value="1" {{ ($settings['gateway_flutterwave_enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
-                                <span class="text-sm">Flutterwave (East Africa)</span>
-                            </label>
+                            <div class="flex items-center gap-2.5">
+                                <label class="flex items-center gap-2.5 text-xs text-white cursor-pointer font-bold">
+                                    <input type="checkbox" name="gateway_flutterwave_enabled" value="1" {{ ($settings['gateway_flutterwave_enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
+                                    <span class="text-sm">Flutterwave (East Africa & Cards)</span>
+                                </label>
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400">
+                                    v4 Live Ready
+                                </span>
+                            </div>
                             <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer">
                                 <input type="checkbox" name="flutterwave_live" value="1" {{ ($settings['flutterwave_live'] ?? false) ? 'checked' : '' }} class="w-3.5 h-3.5 accent-amber-500 rounded">
                                 <span>Live Production Mode</span>
                             </label>
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                            <div>
-                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Public Key</label>
-                                <input type="text" name="flutterwave_public_key" value="{{ $settings['flutterwave_public_key'] ?? '' }}" placeholder="FLWPUBK-..." class="field-input font-mono">
+                        <!-- v4 Primary Credentials (OAuth 2.0) -->
+                        <div>
+                            <div class="text-[11px] font-semibold text-rose-400 mb-2 flex items-center gap-1.5">
+                                <span>⚡ Flutterwave v4 Live Credentials (Client ID & Secret)</span>
                             </div>
-                            <div>
-                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Secret Key</label>
-                                <input type="text" name="flutterwave_secret_key" value="{{ $settings['flutterwave_secret_key'] ?? '' }}" placeholder="FLWSECK-..." class="field-input font-mono">
-                            </div>
-                            <div>
-                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Encryption Key</label>
-                                <input type="text" name="flutterwave_encryption_key" value="{{ $settings['flutterwave_encryption_key'] ?? '' }}" placeholder="Encryption Key" class="field-input font-mono">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">v4 Client ID</label>
+                                    <input type="text" name="flutterwave_client_id" value="{{ $settings['flutterwave_client_id'] ?? '' }}" placeholder="e.g. 550e8400-e29b-..." class="field-input font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">v4 Client Secret</label>
+                                    <input type="password" name="flutterwave_client_secret" value="{{ $settings['flutterwave_client_secret'] ?? '' }}" placeholder="v4 live client secret" class="field-input font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Webhook Secret Hash</label>
+                                    <input type="text" name="flutterwave_secret_hash" value="{{ $settings['flutterwave_secret_hash'] ?? '' }}" placeholder="verif-hash signature" class="field-input font-mono">
+                                </div>
                             </div>
                         </div>
+
+                        <!-- v3 Legacy Static Keys (Fallback) -->
+                        <details class="pt-1 text-slate-400 group">
+                            <summary class="text-[10px] font-semibold cursor-pointer text-slate-400 hover:text-slate-200 transition-colors list-none flex items-center gap-1">
+                                <span class="group-open:rotate-90 transition-transform">▸</span>
+                                <span>Legacy v3 Static Keys (Optional Fallback)</span>
+                            </summary>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Public Key (v3)</label>
+                                    <input type="text" name="flutterwave_public_key" value="{{ $settings['flutterwave_public_key'] ?? '' }}" placeholder="FLWPUBK-..." class="field-input font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Secret Key (v3)</label>
+                                    <input type="text" name="flutterwave_secret_key" value="{{ $settings['flutterwave_secret_key'] ?? '' }}" placeholder="FLWSECK-..." class="field-input font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Encryption Key</label>
+                                    <input type="text" name="flutterwave_encryption_key" value="{{ $settings['flutterwave_encryption_key'] ?? '' }}" placeholder="Encryption Key" class="field-input font-mono">
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 </div>
             </div>

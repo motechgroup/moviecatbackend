@@ -122,7 +122,13 @@ class ConfigController extends Controller
                 "minVersion" => (string)AppSetting::get("min_app_version", "1.0.0"),
                 "minVersionCode" => (int)AppSetting::get("min_version_code", 1),
                 "forceUpdate" => (bool)AppSetting::get("force_update", false),
-                "updateUrl" => (string)AppSetting::get("app_update_url", "https://moviecat.djstube.com"),
+                "updateUrl" => (function () {
+                    $u = (string)AppSetting::get("app_update_url", "https://play.google.com/store/apps/details?id=com.moviecat.app");
+                    if (empty($u) || str_contains($u, "moviecat.djstube.com") || str_contains($u, "lindrapp.top")) {
+                        return "https://play.google.com/store/apps/details?id=com.moviecat.app";
+                    }
+                    return $u;
+                })(),
                 "maintenance" => (bool)AppSetting::get("maintenance_mode", false),
                 "maintenanceMessage" => (string)AppSetting::get("maintenance_message", "We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly."),
             ],

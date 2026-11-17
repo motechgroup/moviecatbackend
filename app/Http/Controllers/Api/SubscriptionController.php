@@ -582,11 +582,17 @@ class SubscriptionController extends Controller
             if ($txRef) {
                 $sub = Subscription::where("reference", $txRef)->first();
                 if ($sub && in_array($status, ["successful", "completed"])) {
-                    // Active server-to-server verification with Flutterwave API if secret key is configured
-                    $secretKey = (string)AppSetting::get("flutterwave_secret_key", env("FLUTTERWAVE_SECRET_KEY", ""));
-                    if (!empty($secretKey) && !empty($transactionId)) {
+                    // Active server-to-server verification with Flutterwave API (supports v4 OAuth & v3 secret key)
+                    $flwAuth = $this->resolveFlutterwaveAuth();
+                    $flwToken = $flwAuth['token'];
+                    if (!empty($flwToken) && !empty($transactionId)) {
                         try {
-                            $flwRes = Http::withToken($secretKey)->timeout(6)
+                            $flwRes = Http::withToken($flwToken)
+                                ->withHeaders([
+                                    'X-Trace-Id' => (string)Str::uuid(),
+                                ])
+                                ->withOptions($this->fastCurlOptions())
+                                ->timeout(8)
                                 ->get("https://api.flutterwave.com/v3/transactions/{$transactionId}/verify");
                             if (!$flwRes->successful() || strtolower((string)$flwRes->json("data.status")) !== "successful") {
                                 Log::warning("Flutterwave webhook active verification failed for tx: {$transactionId}");
@@ -938,40 +944,146 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Flutterwave checkout link generation
+     * Obtain a Flutterwave v4 Bearer Token via OAuth 2.0 (Client Credentials)
+     */
+    private function getFlutterwaveV4AccessToken(string $clientId, string $clientSecret): ?string
+    {
+        $clientId = trim($clientId);
+        $clientSecret = trim($clientSecret);
+        if (empty($clientId) || empty($clientSecret)) {
+            return null;
+        }
+
+        $cacheKey = 'flw_v4_token_' . md5($clientId . ':' . $clientSecret);
+        return Cache::remember($cacheKey, 540, function () use ($clientId, $clientSecret) {
+            try {
+                $tokenUrl = 'https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token';
+                $response = Http::asForm()
+                    ->withOptions($this->fastCurlOptions())
+                    ->timeout(10)
+                    ->post($tokenUrl, [
+                        'grant_type' => 'client_credentials',
+                        'client_id' => $clientId,
+                        'client_secret' => $clientSecret,
+                    ]);
+
+                if ($response->successful() && $response->json('access_token')) {
+                    return (string)$response->json('access_token');
+                }
+
+                Log::error('Flutterwave v4 token exchange failed', [
+                    'status' => $response->status(),
+                    'body' => $response->body()
+                ]);
+                return null;
+            } catch (\Throwable $e) {
+                Log::error('Flutterwave v4 token exception: ' . $e->getMessage());
+                return null;
+            }
+        });
+    }
+
+    /**
+     * Resolves the active Flutterwave bearer token (v4 OAuth access token or legacy v3 secret key)
+     */
+    private function resolveFlutterwaveAuth(): array
+    {
+        $clientId = trim((string)AppSetting::get('flutterwave_client_id', env('FLUTTERWAVE_CLIENT_ID', '')));
+        $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
+        $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
+        $publicKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
+
+        // If client_id is not set explicitly, check if public_key was used for client_id and secret_key for client_secret
+        if (empty($clientId) && !empty($publicKey) && !str_starts_with($publicKey, 'FLWPUBK') && !empty($secretKey) && !str_starts_with($secretKey, 'FLWSECK')) {
+            $clientId = $publicKey;
+            $clientSecret = $secretKey;
+        }
+
+        // 1. If v4 client credentials exist, trade for or fetch cached v4 Bearer token
+        if (!empty($clientId) && !empty($clientSecret)) {
+            $token = $this->getFlutterwaveV4AccessToken($clientId, $clientSecret);
+            if ($token) {
+                return [
+                    'version' => 'v4',
+                    'token' => $token,
+                ];
+            }
+
+            // Fallback: in case Flutterwave accepts client_secret directly as bearer
+            return [
+                'version' => 'v4-direct',
+                'token' => $clientSecret,
+            ];
+        }
+
+        // 2. Fallback to legacy v3 secret key if configured
+        if (!empty($secretKey)) {
+            return [
+                'version' => 'v3',
+                'token' => $secretKey,
+            ];
+        }
+
+        return [
+            'version' => 'none',
+            'token' => null,
+        ];
+    }
+
+    /**
+     * Flutterwave checkout link generation (supports v4 OAuth and v3 legacy)
      */
     private function generateFlutterwaveLink(Subscription $sub, float $amount, string $currency, string $username, string $phone): string
     {
-        $secretKey = (string)AppSetting::get("flutterwave_secret_key", env("FLUTTERWAVE_SECRET_KEY", ""));
+        $auth = $this->resolveFlutterwaveAuth();
+        $bearerToken = $auth['token'];
         $callbackUrl = url("/api/v1/subscription/webhook/flutterwave");
 
-        if (empty($secretKey)) {
+        if (empty($bearerToken)) {
             return "https://checkout.flutterwave.com/v3/hosted/pay/simulated_" . $sub->reference;
         }
 
-        $res = Http::withToken($secretKey)
-            ->acceptJson()
-            ->post("https://api.flutterwave.com/v3/payments", [
-                "tx_ref" => $sub->reference,
-                "amount" => $amount,
-                "currency" => $currency,
-                "redirect_url" => $callbackUrl,
-                "customer" => [
-                    "email" => strtolower(Str::slug($username)) . "@moviecat.app",
-                    "phonenumber" => $phone,
-                    "name" => $username,
-                ],
-                "customizations" => [
-                    "title" => "MovieCat Vault VIP",
-                    "description" => "30 Days Offline Vault Playback Pass",
-                    "logo" => url("/assets/images/icon.png"),
-                ],
-            ]);
+        $headers = [
+            'Authorization' => 'Bearer ' . $bearerToken,
+            'Accept' => 'application/json',
+            'Content-Type' => 'application/json',
+            'X-Trace-Id' => (string)Str::uuid(),
+            'X-Idempotency-Key' => (string)Str::uuid(),
+        ];
 
-        if ($res->successful() && $res->json("data.link")) {
-            return $res->json("data.link");
+        $payload = [
+            'tx_ref' => $sub->reference,
+            'amount' => $amount,
+            'currency' => $currency,
+            'redirect_url' => $callbackUrl,
+            'customer' => [
+                'email' => strtolower(Str::slug($username)) . '@moviecat.app',
+                'phonenumber' => $phone,
+                'name' => $username,
+            ],
+            'customizations' => [
+                'title' => 'MovieCat Vault VIP',
+                'description' => '30 Days Offline Vault Playback Pass',
+                'logo' => url('/assets/images/icon.png'),
+            ],
+        ];
+
+        $res = Http::withHeaders($headers)
+            ->withOptions($this->fastCurlOptions())
+            ->timeout(12)
+            ->post('https://api.flutterwave.com/v3/payments', $payload);
+
+        if ($res->successful() && $res->json('data.link')) {
+            return $res->json('data.link');
         }
 
-        throw new \RuntimeException("Failed to generate Flutterwave payment link: " . ($res->json("message") ?? "Unknown error"));
+        $errMsg = $res->json('message') ?? $res->json('error') ?? 'Unknown error';
+        Log::error('Flutterwave payment link creation failed', [
+            'status' => $res->status(),
+            'body' => $res->body(),
+            'version' => $auth['version']
+        ]);
+
+        throw new \RuntimeException('Failed to generate Flutterwave payment link: ' . $errMsg);
     }
 }

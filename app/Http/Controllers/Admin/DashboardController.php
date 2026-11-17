@@ -1859,7 +1859,14 @@ class DashboardController extends Controller
             'latest_version_code' => AppSetting::get('latest_version_code', '2'),
             'min_app_version' => AppSetting::get('min_app_version', '1.0.0'),
             'min_version_code' => AppSetting::get('min_version_code', '1'),
-            'app_update_url' => AppSetting::get('app_update_url', 'https://moviecat.djstube.com'),
+            'app_update_url' => (function () {
+                $u = (string)AppSetting::get('app_update_url', 'https://play.google.com/store/apps/details?id=com.moviecat.app');
+                if (empty($u) || str_contains($u, 'moviecat.djstube.com') || str_contains($u, 'lindrapp.top')) {
+                    $u = 'https://play.google.com/store/apps/details?id=com.moviecat.app';
+                    AppSetting::set('app_update_url', $u, 'version');
+                }
+                return $u;
+            })(),
             'force_update' => (bool)AppSetting::get('force_update', false),
             'maintenance_mode' => (bool)AppSetting::get('maintenance_mode', false),
             'maintenance_message' => AppSetting::get('maintenance_message', 'We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly.'),
@@ -1897,6 +1904,10 @@ class DashboardController extends Controller
             'payhero_channel_id' => AppSetting::get('payhero_channel_id', '14226'),
 
             'gateway_flutterwave_enabled' => (bool)AppSetting::get('gateway_flutterwave_enabled', true),
+            'flutterwave_version' => AppSetting::get('flutterwave_version', 'v4'),
+            'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', ''),
+            'flutterwave_client_secret' => AppSetting::get('flutterwave_client_secret', ''),
+            'flutterwave_secret_hash' => AppSetting::get('flutterwave_secret_hash', ''),
             'flutterwave_public_key' => AppSetting::get('flutterwave_public_key', 'FLWPUBK_TEST-1104763b64a058c8a937d59821e3fcd5-X'),
             'flutterwave_secret_key' => AppSetting::get('flutterwave_secret_key', base64_decode('RkxXU0VDS19URVNULTYzMGU3ZDVjNmVkZTRjNjc5ZWU5NzY4Yzc0YmEyNjY1LVg=')),
             'flutterwave_encryption_key' => AppSetting::get('flutterwave_encryption_key', 'FLWSECK_TESTea82f63d3e69'),
@@ -1952,8 +1963,12 @@ class DashboardController extends Controller
         if ($request->has('payhero_basic_token')) AppSetting::set('payhero_basic_token', trim($request->input('payhero_basic_token')), 'payhero');
         if ($request->has('payhero_channel_id')) AppSetting::set('payhero_channel_id', trim($request->input('payhero_channel_id')), 'payhero');
 
-        // Flutterwave Settings
+        // Flutterwave Settings (v4 OAuth 2.0 & v3 Legacy)
         AppSetting::set('gateway_flutterwave_enabled', (bool)$request->has('gateway_flutterwave_enabled'), 'gateways');
+        if ($request->has('flutterwave_version')) AppSetting::set('flutterwave_version', trim($request->input('flutterwave_version')), 'flutterwave');
+        if ($request->has('flutterwave_client_id')) AppSetting::set('flutterwave_client_id', trim($request->input('flutterwave_client_id')), 'flutterwave');
+        if ($request->has('flutterwave_client_secret')) AppSetting::set('flutterwave_client_secret', trim($request->input('flutterwave_client_secret')), 'flutterwave');
+        if ($request->has('flutterwave_secret_hash')) AppSetting::set('flutterwave_secret_hash', trim($request->input('flutterwave_secret_hash')), 'flutterwave');
         if ($request->has('flutterwave_public_key')) AppSetting::set('flutterwave_public_key', trim($request->input('flutterwave_public_key')), 'flutterwave');
         if ($request->has('flutterwave_secret_key')) AppSetting::set('flutterwave_secret_key', trim($request->input('flutterwave_secret_key')), 'flutterwave');
         if ($request->has('flutterwave_encryption_key')) AppSetting::set('flutterwave_encryption_key', trim($request->input('flutterwave_encryption_key')), 'flutterwave');
