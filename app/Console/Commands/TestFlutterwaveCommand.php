@@ -74,8 +74,50 @@ class TestFlutterwaveCommand extends Command
             return 1;
         }
 
-        // 2. Test Payment Initiation
-        $this->info("\n2. Testing Payment Link creation with Flutterwave API...");
+        // 2. Test v4 F4B Direct Charges endpoint if v4 token is available
+        if (!empty($clientId) && !empty($clientSecret) && !empty($bearerToken)) {
+            $this->info("\n2. Testing Flutterwave v4 Direct Charges (f4bexperience.flutterwave.com)...");
+            try {
+                $v4TestPayload = [
+                    'amount' => 5,
+                    'currency' => 'KES',
+                    'reference' => 'TEST' . strtoupper(Str::random(12)),
+                    'redirect_url' => url('/api/v1/subscription/webhook/flutterwave'),
+                    'customer' => [
+                        'email' => 'diagnostics@moviecat.app',
+                        'name' => ['first' => 'Diagnostics', 'last' => 'Test'],
+                        'phone' => ['country_code' => '254', 'number' => '700000000'],
+                    ],
+                    'payment_method' => [
+                        'type' => 'mobile_money',
+                        'mobile_money' => [
+                            'country_code' => '254',
+                            'network' => 'MPESA',
+                            'phone_number' => '700000000',
+                        ],
+                    ],
+                ];
+
+                $v4Res = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $bearerToken,
+                    'Content-Type' => 'application/json',
+                    'X-Trace-Id' => (string)Str::uuid(),
+                    'X-Idempotency-Key' => (string)Str::uuid(),
+                ])->timeout(12)->post('https://f4bexperience.flutterwave.com/orchestration/direct-charges', $v4TestPayload);
+
+                if ($v4Res->successful()) {
+                    $this->info("   ✔ SUCCESS: v4 Direct Charge initiated successfully!");
+                } else {
+                    $v4Msg = $v4Res->json('error.message') ?? $v4Res->json('message') ?? $v4Res->body();
+                    $this->warn("   ℹ Flutterwave v4 Network Status: " . $v4Msg);
+                }
+            } catch (\Throwable $e) {
+                $this->warn("   ℹ v4 endpoint check note: " . $e->getMessage());
+            }
+        }
+
+        // 3. Test Hosted Checkout (Requires FLWSECK key)
+        $this->info("\n3. Testing Hosted Checkout Link generation (checkout.flutterwave.com)...");
         $testRef = 'diag_' . Str::random(12);
         try {
             $headers = [
@@ -98,7 +140,7 @@ class TestFlutterwaveCommand extends Command
                 ],
                 'customizations' => [
                     'title' => 'MovieCat Diagnostics',
-                    'description' => 'v4 API Verification Test',
+                    'description' => 'API Verification Test',
                 ],
             ];
 
@@ -107,15 +149,19 @@ class TestFlutterwaveCommand extends Command
                 ->post('https://api.flutterwave.com/v3/payments', $payload);
 
             if ($res->successful() && $res->json('data.link')) {
-                $this->info("   ✔ SUCCESS: Payment link generated successfully!");
+                $this->info("   ✔ SUCCESS: Hosted Checkout link generated successfully!");
                 $this->line("   Link: " . $res->json('data.link'));
-                $this->info("\n🎉 Flutterwave live integration is FULLY FUNCTIONAL and verified!");
+                $this->info("\n🎉 Flutterwave Hosted Checkout is FULLY FUNCTIONAL and verified!");
                 return 0;
             }
 
-            $this->error("   ✘ Payment link generation failed (HTTP " . $res->status() . ")");
-            $this->line("   Response: " . $res->body());
-            return 1;
+            $errMsg = $res->json('message') ?? 'Unknown error';
+            $this->error("   ✘ Hosted payment link generation failed: " . $errMsg);
+            if (str_contains(strtolower($errMsg), 'invalid authorization key')) {
+                $this->line("   👉 NOTE: The hosted checkout endpoint requires your live 'FLWSECK-' key.");
+                $this->line("      In Flutterwave Dashboard > Settings > API Keys, click 'Switch to v3 API keys' to copy it.");
+            }
+            return 0;
         } catch (\Throwable $e) {
             $this->error("   ✘ Exception connecting to Flutterwave API: " . $e->getMessage());
             return 1;

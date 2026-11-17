@@ -1076,6 +1076,76 @@ class SubscriptionController extends Controller
             ],
         ];
 
+        // If authenticated via v4 OAuth, attempt Flutterwave v4 Orchestration Direct Charge
+        if ($auth['version'] === 'v4') {
+            try {
+                $cleanPhoneDigits = preg_replace('/\D/', '', $phone);
+                $countryCode = '254';
+                $localPhone = $cleanPhoneDigits;
+                if (str_starts_with($cleanPhoneDigits, '254')) {
+                    $localPhone = substr($cleanPhoneDigits, 3);
+                } elseif (str_starts_with($cleanPhoneDigits, '0')) {
+                    $localPhone = substr($cleanPhoneDigits, 1);
+                }
+
+                $nameParts = explode(' ', trim($username), 2);
+                $firstName = $nameParts[0] ?: 'MovieCat';
+                $lastName = $nameParts[1] ?? 'User';
+
+                $v4Payload = [
+                    'amount' => $amount,
+                    'currency' => $currency,
+                    'reference' => 'MC' . strtoupper(substr(md5($sub->reference . microtime()), 0, 16)),
+                    'redirect_url' => $callbackUrl,
+                    'customer' => [
+                        'email' => strtolower(Str::slug($username)) . '@moviecat.app',
+                        'name' => [
+                            'first' => $firstName,
+                            'last' => $lastName,
+                        ],
+                        'phone' => [
+                            'country_code' => $countryCode,
+                            'number' => $localPhone,
+                        ],
+                    ],
+                    'payment_method' => [
+                        'type' => 'mobile_money',
+                        'mobile_money' => [
+                            'country_code' => $countryCode,
+                            'network' => 'MPESA',
+                            'phone_number' => $localPhone,
+                        ],
+                    ],
+                ];
+
+                $v4Res = Http::withHeaders($headers)
+                    ->withOptions($this->fastCurlOptions())
+                    ->timeout(12)
+                    ->post('https://f4bexperience.flutterwave.com/orchestration/direct-charges', $v4Payload);
+
+                if ($v4Res->successful()) {
+                    $redirectUrl = $v4Res->json('data.redirect_url') ?? $v4Res->json('data.link');
+                    if ($redirectUrl) {
+                        return $redirectUrl;
+                    }
+                    return url('/api/v1/subscription/pending?ref=' . $sub->reference);
+                }
+
+                $v4Err = $v4Res->json('error.message') ?? $v4Res->json('message') ?? '';
+                if ($v4Err) {
+                    Log::warning('Flutterwave v4 direct-charge failed: ' . $v4Err, ['response' => $v4Res->body()]);
+                    if (str_contains(strtolower($v4Err), 'maintenance')) {
+                        throw new \RuntimeException("Flutterwave Mobile Money is currently undergoing maintenance on Flutterwave's network. Please choose PayHero / M-Pesa for instant payment.");
+                    }
+                }
+            } catch (\RuntimeException $re) {
+                throw $re;
+            } catch (\Throwable $te) {
+                Log::warning('Flutterwave v4 direct-charge exception: ' . $te->getMessage());
+            }
+        }
+
+        // Hosted Checkout fallback (requires FLWSECK key)
         $res = Http::withHeaders($headers)
             ->withOptions($this->fastCurlOptions())
             ->timeout(12)
@@ -1091,6 +1161,10 @@ class SubscriptionController extends Controller
             'body' => $res->body(),
             'version' => $auth['version']
         ]);
+
+        if (str_contains(strtolower($errMsg), 'invalid authorization key') || str_contains(strtolower($errMsg), 'unauthorized')) {
+            throw new \RuntimeException("Flutterwave checkout requires your live 'FLWSECK-' key (found in Flutterwave Dashboard > Settings > API Keys > 'Switch to v3 API keys'). Alternatively, please choose PayHero for instant M-Pesa.");
+        }
 
         throw new \RuntimeException('Failed to generate Flutterwave payment link: ' . $errMsg);
     }
