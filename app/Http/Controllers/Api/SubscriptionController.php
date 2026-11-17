@@ -988,10 +988,18 @@ class SubscriptionController extends Controller
      */
     private function resolveFlutterwaveAuth(): array
     {
-        $clientId = trim((string)AppSetting::get('flutterwave_client_id', env('FLUTTERWAVE_CLIENT_ID', '')));
-        $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
         $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
         $publicKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
+        $clientId = trim((string)AppSetting::get('flutterwave_client_id', env('FLUTTERWAVE_CLIENT_ID', '')));
+        $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
+
+        // 1. If standard Flutterwave Hosted Checkout secret key is provided (starts with FLWSECK), prioritize it
+        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+            return [
+                'version' => 'v3',
+                'token' => $secretKey,
+            ];
+        }
 
         // If client_id is not set explicitly, check if public_key was used for client_id and secret_key for client_secret
         if (empty($clientId) && !empty($publicKey) && !str_starts_with($publicKey, 'FLWPUBK') && !empty($secretKey) && !str_starts_with($secretKey, 'FLWSECK')) {
@@ -999,7 +1007,7 @@ class SubscriptionController extends Controller
             $clientSecret = $secretKey;
         }
 
-        // 1. If v4 client credentials exist, trade for or fetch cached v4 Bearer token
+        // 2. If v4 client credentials exist, trade for or fetch cached v4 Bearer token
         if (!empty($clientId) && !empty($clientSecret)) {
             $token = $this->getFlutterwaveV4AccessToken($clientId, $clientSecret);
             if ($token) {
@@ -1016,7 +1024,7 @@ class SubscriptionController extends Controller
             ];
         }
 
-        // 2. Fallback to legacy v3 secret key if configured
+        // 3. Fallback to secret key if present
         if (!empty($secretKey)) {
             return [
                 'version' => 'v3',
