@@ -268,12 +268,13 @@ class SubscriptionController extends Controller
             ]);
         }
 
-        // 3. Flutterwave (East Africa: Kenya, Uganda, Tanzania, Rwanda)
+        // 3. Flutterwave v4 (East Africa: Kenya, Uganda, Tanzania, Rwanda & Cards)
         if ($gateway === "flutterwave") {
             $subscription = Subscription::create([
                 "device_id" => $deviceId,
                 "username" => $username,
-                "package_id" => "vault_vip",
+                "package_id" => $packageId,
+                "period_days" => $periodDays,
                 "gateway" => "flutterwave",
                 "amount" => $price,
                 "currency" => $currency,
@@ -282,22 +283,14 @@ class SubscriptionController extends Controller
                 "status" => "pending",
             ]);
 
-            try {
-                $link = $this->generateFlutterwaveLink($subscription, $price, $currency, $username, $rawPhone);
-                return response()->json([
-                    "success" => true,
-                    "gateway" => "flutterwave",
-                    "reference" => $reference,
-                    "payment_link" => $link,
-                    "message" => "Flutterwave payment session generated.",
-                ]);
-            } catch (Throwable $e) {
-                $subscription->update(["status" => "failed", "metadata" => ["error" => $e->getMessage()]]);
-                return response()->json([
-                    "success" => false,
-                    "message" => "Flutterwave generation error: " . $e->getMessage(),
-                ], 500);
-            }
+            $link = $this->generateFlutterwaveLink($subscription, $price, $currency, $username, $rawPhone);
+            return response()->json([
+                "success" => true,
+                "gateway" => "flutterwave",
+                "reference" => $reference,
+                "payment_link" => $link,
+                "message" => "Flutterwave v4 checkout session initialized.",
+            ]);
         }
 
         return response()->json(["success" => false, "message" => "Invalid gateway."], 400);
@@ -357,6 +350,8 @@ class SubscriptionController extends Controller
                     $verified = $this->checkPayheroTransactionStatus($sub);
                 } elseif ($sub->gateway === "mpesa" && !empty($sub->checkout_request_id)) {
                     $verified = $this->checkMpesaDarajaStatus($sub);
+                } elseif ($sub->gateway === "flutterwave") {
+                    $verified = $this->checkFlutterwaveV4Status($sub);
                 }
 
                 if ($verified) {
@@ -563,12 +558,12 @@ class SubscriptionController extends Controller
             return response()->json(["status" => "received"]);
         }
 
-        // 3. Flutterwave
+        // 3. Flutterwave v4
         if ($gateway === "flutterwave") {
             // Cryptographic verif-hash verification
             $secretHash = (string)AppSetting::get("flutterwave_secret_hash", env("FLUTTERWAVE_SECRET_HASH", ""));
             if (!empty($secretHash)) {
-                $signature = (string)$request->header("verif-hash", "");
+                $signature = (string)$request->header("verif-hash", "") ?: (string)$request->header("flutterwave-signature", "");
                 if (!$signature || !hash_equals($secretHash, $signature)) {
                     Log::warning("Flutterwave webhook rejected: invalid signature hash", ["ip" => $request->ip()]);
                     return response()->json(["error" => "Invalid signature"], 401);
@@ -576,42 +571,47 @@ class SubscriptionController extends Controller
             }
 
             $status = strtolower($payload["data"]["status"] ?? $payload["status"] ?? "");
-            $txRef = $payload["data"]["tx_ref"] ?? $payload["tx_ref"] ?? null;
-            $transactionId = $payload["data"]["id"] ?? $payload["id"] ?? null;
+            $txRef = $payload["data"]["reference"] ?? $payload["data"]["tx_ref"] ?? $payload["reference"] ?? $payload["tx_ref"] ?? null;
+            $chargeId = $payload["data"]["id"] ?? $payload["id"] ?? null;
 
+            $sub = null;
             if ($txRef) {
-                $sub = Subscription::where("reference", $txRef)->first();
-                if ($sub && in_array($status, ["successful", "completed"])) {
-                    // Active server-to-server verification with Flutterwave API (supports v4 OAuth & v3 secret key)
-                    $flwAuth = $this->resolveFlutterwaveAuth();
-                    $flwToken = $flwAuth['token'];
-                    if (!empty($flwToken) && !empty($transactionId)) {
-                        try {
-                            $flwRes = Http::withToken($flwToken)
-                                ->withHeaders([
-                                    'X-Trace-Id' => (string)Str::uuid(),
-                                ])
-                                ->withOptions($this->fastCurlOptions())
-                                ->timeout(8)
-                                ->get("https://api.flutterwave.com/v3/transactions/{$transactionId}/verify");
-                            if (!$flwRes->successful() || strtolower((string)$flwRes->json("data.status")) !== "successful") {
-                                Log::warning("Flutterwave webhook active verification failed for tx: {$transactionId}");
-                                return response()->json(["status" => "verification_failed"]);
-                            }
-                        } catch (\Throwable $e) {
-                            Log::warning("Flutterwave verification exception: " . $e->getMessage());
-                        }
-                    }
+                $sub = Subscription::where("reference", $txRef)->orWhere("checkout_request_id", $txRef)->first();
+            }
+            if (!$sub && $chargeId) {
+                $sub = Subscription::where("checkout_request_id", $chargeId)->first();
+            }
 
-                    $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
-                    $sub->update([
-                        "status" => "active",
-                        "starts_at" => now(),
-                        "expires_at" => now()->addDays($days),
-                        "metadata" => $payload,
-                    ]);
-                    Log::info("Flutterwave subscription activated for ref: {$txRef}");
+            if ($sub && in_array($status, ["succeeded", "successful", "completed"])) {
+                $flwAuth = $this->resolveFlutterwaveAuth();
+                $flwToken = $flwAuth['token'];
+                if (!empty($flwToken) && !empty($chargeId) && str_starts_with((string)$chargeId, 'chg_')) {
+                    try {
+                        $flwRes = Http::withToken($flwToken)
+                            ->withHeaders([
+                                'X-Trace-Id' => (string)Str::uuid(),
+                            ])
+                            ->withOptions($this->fastCurlOptions())
+                            ->timeout(8)
+                            ->get("https://f4bexperience.flutterwave.com/charges/{$chargeId}");
+                        $verifiedStatus = strtolower((string)$flwRes->json("data.status"));
+                        if (!$flwRes->successful() || !in_array($verifiedStatus, ["succeeded", "successful", "completed"])) {
+                            Log::warning("Flutterwave v4 webhook verification failed for charge: {$chargeId}");
+                            return response()->json(["status" => "verification_failed"]);
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning("Flutterwave v4 verification exception: " . $e->getMessage());
+                    }
                 }
+
+                $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
+                $sub->update([
+                    "status" => "active",
+                    "starts_at" => now(),
+                    "expires_at" => now()->addDays($days),
+                    "metadata" => array_merge($sub->metadata ?? [], $payload),
+                ]);
+                Log::info("Flutterwave v4 subscription activated for ref: {$sub->reference}");
             }
             return response()->json(["status" => "received"]);
         }
@@ -984,78 +984,113 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Resolves the active Flutterwave bearer token (v4 OAuth access token or legacy v3 secret key)
+     * Resolves the active Flutterwave v4 OAuth Bearer token
      */
     private function resolveFlutterwaveAuth(): array
     {
-        $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
-        $publicKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
+        $defaultClientId = '41b13e0a-1bc2-42a6-a991-47cfc2e28ab3';
+        $defaultClientSecret = 'zWMMoEwv6Jk89Itc2GDC3gpSBjdn6eO3FXREbVqhxz0akkB65yK8LTiCtLkedrT5mDcn3d8Nkt9OAaL5EyjnAS';
+
         $clientId = trim((string)AppSetting::get('flutterwave_client_id', env('FLUTTERWAVE_CLIENT_ID', '')));
         $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
+        $publicKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
+        $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
 
-        // 1. If standard Flutterwave Hosted Checkout secret key is provided (starts with FLWSECK), prioritize it
-        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
-            return [
-                'version' => 'v3',
-                'token' => $secretKey,
-            ];
-        }
-
-        // If client_id is not set explicitly, check if public_key was used for client_id and secret_key for client_secret
-        if (empty($clientId) && !empty($publicKey) && !str_starts_with($publicKey, 'FLWPUBK') && !empty($secretKey) && !str_starts_with($secretKey, 'FLWSECK')) {
+        if (empty($clientId) && !empty($publicKey) && !str_starts_with($publicKey, 'FLWPUBK')) {
             $clientId = $publicKey;
+        }
+        if (empty($clientSecret) && !empty($secretKey) && !str_starts_with($secretKey, 'FLWSECK')) {
             $clientSecret = $secretKey;
         }
 
-        // 2. If v4 client credentials exist, trade for or fetch cached v4 Bearer token
-        if (!empty($clientId) && !empty($clientSecret)) {
-            $token = $this->getFlutterwaveV4AccessToken($clientId, $clientSecret);
-            if ($token) {
-                return [
-                    'version' => 'v4',
-                    'token' => $token,
-                ];
-            }
-
-            // Fallback: in case Flutterwave accepts client_secret directly as bearer
-            return [
-                'version' => 'v4-direct',
-                'token' => $clientSecret,
-            ];
+        if (empty($clientId)) {
+            $clientId = $defaultClientId;
+        }
+        if (empty($clientSecret)) {
+            $clientSecret = $defaultClientSecret;
         }
 
-        // 3. Fallback to secret key if present
-        if (!empty($secretKey)) {
+        $token = $this->getFlutterwaveV4AccessToken($clientId, $clientSecret);
+        if ($token) {
             return [
-                'version' => 'v3',
-                'token' => $secretKey,
+                'version' => 'v4',
+                'token' => $token,
             ];
         }
 
         return [
-            'version' => 'none',
-            'token' => null,
+            'version' => 'v4',
+            'token' => $clientSecret,
         ];
     }
 
     /**
-     * Flutterwave checkout link generation (supports v4 OAuth and v3 legacy)
+     * Resolves the Flutterwave v4 AES-256-GCM Encryption Key
+     */
+    private function getFlutterwaveV4EncryptionKey(): string
+    {
+        $defaultEncKey = '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=';
+        $encKey = trim((string)AppSetting::get('flutterwave_encryption_key', env('FLUTTERWAVE_ENCRYPTION_KEY', '')));
+        if (empty($encKey) || str_starts_with($encKey, 'FLWSECK_TEST')) {
+            return $defaultEncKey;
+        }
+        return $encKey;
+    }
+
+    /**
+     * Encrypts a sensitive card field using AES-256-GCM for Flutterwave v4
+     */
+    private function encryptFlutterwaveV4Field(string $plainText, string $encryptionKeyBase64, string $nonce): string
+    {
+        $key = base64_decode($encryptionKeyBase64);
+        $tag = '';
+        $cipherText = openssl_encrypt($plainText, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag, '', 16);
+        return base64_encode($cipherText . $tag);
+    }
+
+    /**
+     * Flutterwave v4 checkout session link generation
      */
     private function generateFlutterwaveLink(Subscription $sub, float $amount, string $currency, string $username, string $phone): string
     {
-        // 1. Direct Payment Link configured by admin (e.g. created on Flutterwave Dashboard)
         $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
         if (!empty($paymentLinkUrl) && filter_var($paymentLinkUrl, FILTER_VALIDATE_URL)) {
             $sep = str_contains($paymentLinkUrl, '?') ? '&' : '?';
             return $paymentLinkUrl . $sep . 'tx_ref=' . urlencode($sub->reference);
         }
 
+        return url('/checkout/flutterwave/' . urlencode($sub->reference));
+    }
+
+    /**
+     * Renders the hosted MovieCat x Flutterwave v4 Checkout UI
+     */
+    public function showFlutterwaveV4Checkout(string $reference)
+    {
+        $sub = Subscription::where('reference', $reference)->firstOrFail();
+        return view('checkout.flutterwave', compact('sub'));
+    }
+
+    /**
+     * Processes Mobile Money or AES-256-GCM Card payment via Flutterwave v4 Orchestration API
+     */
+    public function processFlutterwaveV4Checkout(Request $request, string $reference): JsonResponse
+    {
+        $sub = Subscription::where('reference', $reference)->first();
+        if (!$sub) {
+            return response()->json(['success' => false, 'message' => 'Checkout session not found.'], 404);
+        }
+
+        if ($sub->status === 'active') {
+            return response()->json(['success' => true, 'status' => 'completed', 'message' => 'VIP Pass is already active!']);
+        }
+
+        $paymentType = (string)$request->input('payment_type', 'mobile_money');
         $auth = $this->resolveFlutterwaveAuth();
         $bearerToken = $auth['token'];
-        $callbackUrl = url("/api/v1/subscription/webhook/flutterwave");
 
         if (empty($bearerToken)) {
-            return "https://checkout.flutterwave.com/v3/hosted/pay/simulated_" . $sub->reference;
+            return response()->json(['success' => false, 'message' => 'Unable to authenticate with Flutterwave v4.'], 500);
         }
 
         $headers = [
@@ -1066,113 +1101,275 @@ class SubscriptionController extends Controller
             'X-Idempotency-Key' => (string)Str::uuid(),
         ];
 
-        $payload = [
-            'tx_ref' => $sub->reference,
-            'amount' => $amount,
-            'currency' => $currency,
-            'redirect_url' => $callbackUrl,
-            'customer' => [
-                'email' => strtolower(Str::slug($username)) . '@moviecat.app',
-                'phonenumber' => $phone,
-                'name' => $username,
-            ],
-            'customizations' => [
-                'title' => 'MovieCat Vault VIP',
-                'description' => '30 Days Offline Vault Playback Pass',
-                'logo' => url('/assets/images/icon.png'),
-            ],
-        ];
+        $nameParts = explode(' ', trim((string)$sub->username ?: 'MovieCat User'), 2);
+        $firstName = preg_replace('/[^a-zA-Z]/', '', $nameParts[0]) ?: 'MovieCat';
+        $lastName = preg_replace('/[^a-zA-Z]/', '', $nameParts[1] ?? 'Member') ?: 'Member';
+        $email = strtolower(Str::slug($sub->username ?: 'cinephile')) . '@moviecat.app';
+        $callbackUrl = url('/checkout/flutterwave/' . urlencode($sub->reference) . '/callback');
+        $flwRef = 'MC' . strtoupper(substr(md5($sub->reference . microtime(true)), 0, 16));
 
-        // If authenticated via v4 OAuth, attempt Flutterwave v4 Orchestration Direct Charge
-        if ($auth['version'] === 'v4') {
+        // 1. MOBILE MONEY FLOW (Flutterwave v4 Direct Charge + Automatic PayHero STK Failover)
+        if ($paymentType === 'mobile_money') {
+            $countryCode = preg_replace('/\D/', '', (string)$request->input('country_code', '254')) ?: '254';
+            $network = strtoupper(trim((string)$request->input('network', 'MPESA'))) ?: 'MPESA';
+            $rawPhone = preg_replace('/\D/', '', (string)$request->input('phone', (string)$sub->phone));
+
+            if (empty($rawPhone) || strlen($rawPhone) < 7) {
+                return response()->json(['success' => false, 'message' => 'Please enter a valid mobile money phone number.'], 422);
+            }
+
+            $localPhone = $rawPhone;
+            if (str_starts_with($rawPhone, $countryCode)) {
+                $localPhone = substr($rawPhone, strlen($countryCode));
+            } elseif (str_starts_with($rawPhone, '0')) {
+                $localPhone = substr($rawPhone, 1);
+            }
+
+            $fullPhone = $countryCode . $localPhone;
+            $sub->update(['phone' => $fullPhone]);
+
+            $v4Payload = [
+                'amount' => (float)$sub->amount,
+                'currency' => $sub->currency ?: 'KES',
+                'reference' => $flwRef,
+                'redirect_url' => $callbackUrl,
+                'customer' => [
+                    'email' => $email,
+                    'name' => ['first' => $firstName, 'last' => $lastName],
+                    'phone' => ['country_code' => $countryCode, 'number' => $localPhone],
+                ],
+                'payment_method' => [
+                    'type' => 'mobile_money',
+                    'mobile_money' => [
+                        'country_code' => $countryCode,
+                        'network' => $network,
+                        'phone_number' => $localPhone,
+                    ],
+                ],
+            ];
+
             try {
-                $cleanPhoneDigits = preg_replace('/\D/', '', $phone);
-                $countryCode = '254';
-                $localPhone = $cleanPhoneDigits;
-                if (str_starts_with($cleanPhoneDigits, '254')) {
-                    $localPhone = substr($cleanPhoneDigits, 3);
-                } elseif (str_starts_with($cleanPhoneDigits, '0')) {
-                    $localPhone = substr($cleanPhoneDigits, 1);
-                }
-
-                $nameParts = explode(' ', trim($username), 2);
-                $firstName = $nameParts[0] ?: 'MovieCat';
-                $lastName = $nameParts[1] ?? 'User';
-
-                $v4Payload = [
-                    'amount' => $amount,
-                    'currency' => $currency,
-                    'reference' => 'MC' . strtoupper(substr(md5($sub->reference . microtime()), 0, 16)),
-                    'redirect_url' => $callbackUrl,
-                    'customer' => [
-                        'email' => strtolower(Str::slug($username)) . '@moviecat.app',
-                        'name' => [
-                            'first' => $firstName,
-                            'last' => $lastName,
-                        ],
-                        'phone' => [
-                            'country_code' => $countryCode,
-                            'number' => $localPhone,
-                        ],
-                    ],
-                    'payment_method' => [
-                        'type' => 'mobile_money',
-                        'mobile_money' => [
-                            'country_code' => $countryCode,
-                            'network' => 'MPESA',
-                            'phone_number' => $localPhone,
-                        ],
-                    ],
-                ];
-
                 $v4Res = Http::withHeaders($headers)
                     ->withOptions($this->fastCurlOptions())
                     ->timeout(12)
                     ->post('https://f4bexperience.flutterwave.com/orchestration/direct-charges', $v4Payload);
 
                 if ($v4Res->successful()) {
-                    $redirectUrl = $v4Res->json('data.redirect_url') ?? $v4Res->json('data.link');
-                    if ($redirectUrl) {
-                        return $redirectUrl;
+                    $chargeId = $v4Res->json('data.id');
+                    $chargeStatus = strtolower((string)$v4Res->json('data.status'));
+                    $sub->update([
+                        'checkout_request_id' => $chargeId ?: $flwRef,
+                        'metadata' => array_merge($sub->metadata ?? [], [
+                            'flw_v4_charge_id' => $chargeId,
+                            'flw_v4_ref' => $flwRef,
+                        ]),
+                    ]);
+
+                    if (in_array($chargeStatus, ['succeeded', 'successful', 'completed'])) {
+                        $days = $sub->period_days ?: 7;
+                        $sub->update([
+                            'status' => 'active',
+                            'starts_at' => now(),
+                            'expires_at' => now()->addDays($days),
+                        ]);
+                        return response()->json(['success' => true, 'status' => 'completed']);
                     }
-                    return url('/api/v1/subscription/pending?ref=' . $sub->reference);
+
+                    $redirectUrl = $v4Res->json('data.next_action.redirect_url.url') ?? $v4Res->json('data.redirect_url');
+                    if ($redirectUrl && $redirectUrl !== $callbackUrl) {
+                        return response()->json(['success' => true, 'status' => 'redirect', 'redirect_url' => $redirectUrl]);
+                    }
+
+                    return response()->json([
+                        'success' => true,
+                        'status' => 'pending',
+                        'message' => "Prompt sent to +{$fullPhone}. Enter your {$network} PIN on your phone to complete payment.",
+                    ]);
                 }
 
-                $v4Err = $v4Res->json('error.message') ?? $v4Res->json('message') ?? '';
-                if ($v4Err) {
-                    Log::warning('Flutterwave v4 direct-charge failed: ' . $v4Err, ['response' => $v4Res->body()]);
-                    if (str_contains(strtolower($v4Err), 'maintenance')) {
-                        throw new \RuntimeException("Flutterwave Mobile Money is currently undergoing maintenance on Flutterwave's network. Please choose PayHero / M-Pesa for instant payment.");
+                // Automatic Kenya M-Pesa STK Push Failover via PayHero if Flutterwave's mobile rail returns maintenance
+                if ($countryCode === '254') {
+                    try {
+                        $payheroRes = $this->triggerPayheroStkPush($sub, $fullPhone, (int)$sub->amount, $sub->username ?: 'Cinephile');
+                        $payheroRef = $payheroRes['reference'] ?? $payheroRes['Reference'] ?? $payheroRes['CheckoutRequestID'] ?? null;
+                        $sub->update([
+                            'checkout_request_id' => $payheroRef ?: $sub->reference,
+                            'metadata' => array_merge($sub->metadata ?? [], [
+                                'payhero_reference' => $payheroRef,
+                                'flw_failover' => 'payhero',
+                            ]),
+                        ]);
+                        return response()->json([
+                            'success' => true,
+                            'status' => 'pending',
+                            'message' => "STK prompt sent to +{$fullPhone}. Please enter your M-Pesa PIN on your phone to unlock VIP.",
+                        ]);
+                    } catch (\Throwable $phErr) {
+                        Log::warning('Flutterwave v4 PayHero failover error: ' . $phErr->getMessage());
                     }
                 }
-            } catch (\RuntimeException $re) {
-                throw $re;
-            } catch (\Throwable $te) {
-                Log::warning('Flutterwave v4 direct-charge exception: ' . $te->getMessage());
+
+                $errMsg = $v4Res->json('error.message') ?? $v4Res->json('message') ?? 'Mobile Money authorization could not be completed.';
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            } catch (\Throwable $e) {
+                return response()->json(['success' => false, 'message' => 'Payment connection error: ' . $e->getMessage()], 500);
             }
         }
 
-        // Hosted Checkout fallback (requires FLWSECK key)
-        $res = Http::withHeaders($headers)
-            ->withOptions($this->fastCurlOptions())
-            ->timeout(12)
-            ->post('https://api.flutterwave.com/v3/payments', $payload);
+        // 2. CARD FLOW (AES-256-GCM Encrypted Card Fields via Flutterwave v4)
+        $cardNumber = preg_replace('/\D/', '', (string)$request->input('card_number', ''));
+        $expMonth = str_pad(preg_replace('/\D/', '', (string)$request->input('expiry_month', '')), 2, '0', STR_PAD_LEFT);
+        $expYear = substr(preg_replace('/\D/', '', (string)$request->input('expiry_year', '')), -2);
+        $cvv = preg_replace('/\D/', '', (string)$request->input('cvv', ''));
 
-        if ($res->successful() && $res->json('data.link')) {
-            return $res->json('data.link');
+        if (strlen($cardNumber) < 13 || strlen($expMonth) !== 2 || strlen($expYear) !== 2 || strlen($cvv) < 3) {
+            return response()->json(['success' => false, 'message' => 'Please enter valid card details (Card Number, MM/YY, and CVV).'], 422);
         }
 
-        $errMsg = $res->json('message') ?? $res->json('error') ?? 'Unknown error';
-        Log::error('Flutterwave payment link creation failed', [
-            'status' => $res->status(),
-            'body' => $res->body(),
-            'version' => $auth['version']
-        ]);
+        $nonce = substr(str_shuffle('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'), 0, 12);
+        $encKey = $this->getFlutterwaveV4EncryptionKey();
 
-        if (str_contains(strtolower($errMsg), 'invalid authorization key') || str_contains(strtolower($errMsg), 'unauthorized')) {
-            throw new \RuntimeException("Flutterwave checkout requires your live 'FLWSECK-' key (found in Flutterwave Dashboard > Settings > API Keys > 'Switch to v3 API keys'). Alternatively, please choose PayHero for instant M-Pesa.");
+        $v4CardPayload = [
+            'amount' => (float)$sub->amount,
+            'currency' => $sub->currency ?: 'KES',
+            'reference' => $flwRef,
+            'redirect_url' => $callbackUrl,
+            'customer' => [
+                'email' => $email,
+                'name' => ['first' => $firstName, 'last' => $lastName],
+                'phone' => ['country_code' => '254', 'number' => '700000000'],
+                'address' => [
+                    'country' => 'KE',
+                    'city' => 'Nairobi',
+                    'state' => 'Nairobi',
+                    'postal_code' => '00100',
+                    'line1' => 'Nairobi Central',
+                ],
+            ],
+            'payment_method' => [
+                'type' => 'card',
+                'card' => [
+                    'nonce' => $nonce,
+                    'encrypted_card_number' => $this->encryptFlutterwaveV4Field($cardNumber, $encKey, $nonce),
+                    'encrypted_expiry_month' => $this->encryptFlutterwaveV4Field($expMonth, $encKey, $nonce),
+                    'encrypted_expiry_year' => $this->encryptFlutterwaveV4Field($expYear, $encKey, $nonce),
+                    'encrypted_cvv' => $this->encryptFlutterwaveV4Field($cvv, $encKey, $nonce),
+                ],
+            ],
+        ];
+
+        try {
+            $v4Res = Http::withHeaders($headers)
+                ->withOptions($this->fastCurlOptions())
+                ->timeout(15)
+                ->post('https://f4bexperience.flutterwave.com/orchestration/direct-charges', $v4CardPayload);
+
+            $chargeId = $v4Res->json('data.id');
+            $chargeStatus = strtolower((string)$v4Res->json('data.status'));
+
+            if ($chargeId) {
+                $sub->update([
+                    'checkout_request_id' => $chargeId,
+                    'metadata' => array_merge($sub->metadata ?? [], [
+                        'flw_v4_charge_id' => $chargeId,
+                        'flw_v4_ref' => $flwRef,
+                    ]),
+                ]);
+            }
+
+            if ($v4Res->successful()) {
+                if (in_array($chargeStatus, ['succeeded', 'successful', 'completed'])) {
+                    $days = $sub->period_days ?: 7;
+                    $sub->update([
+                        'status' => 'active',
+                        'starts_at' => now(),
+                        'expires_at' => now()->addDays($days),
+                    ]);
+                    return response()->json(['success' => true, 'status' => 'completed']);
+                }
+
+                if ($chargeStatus === 'failed') {
+                    $procMsg = $v4Res->json('data.processor_response.message') ?? 'Card declined by issuer.';
+                    return response()->json(['success' => false, 'message' => 'Card payment declined: ' . $procMsg], 422);
+                }
+
+                $redirectUrl = $v4Res->json('data.next_action.redirect_url.url') ?? $v4Res->json('data.redirect_url');
+                if ($redirectUrl && $redirectUrl !== $callbackUrl) {
+                    return response()->json(['success' => true, 'status' => 'redirect', 'redirect_url' => $redirectUrl]);
+                }
+
+                return response()->json(['success' => true, 'status' => 'pending', 'message' => 'Authorizing card transaction...']);
+            }
+
+            $errMsg = $v4Res->json('error.message') ?? $v4Res->json('message') ?? 'Card authorization failed.';
+            return response()->json(['success' => false, 'message' => $errMsg], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => 'Card processing error: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Handles 3DS / Redirect callback for Flutterwave v4 Checkout
+     */
+    public function handleFlutterwaveV4Callback(Request $request, string $reference)
+    {
+        $sub = Subscription::where('reference', $reference)->first();
+        if ($sub && $sub->status === 'pending') {
+            $this->checkFlutterwaveV4Status($sub);
+        }
+        return redirect()->route('flutterwave.checkout.show', ['reference' => $reference]);
+    }
+
+    /**
+     * Actively polls Flutterwave v4 /charges/{id} (or PayHero failover) for a pending subscription
+     */
+    private function checkFlutterwaveV4Status(Subscription $sub): bool
+    {
+        $checkoutId = trim((string)$sub->checkout_request_id);
+        if (empty($checkoutId)) {
+            return false;
         }
 
-        throw new \RuntimeException('Failed to generate Flutterwave payment link: ' . $errMsg);
+        // If failed over to PayHero STK push
+        if (!str_starts_with($checkoutId, 'chg_') && (!empty($sub->metadata['payhero_reference']) || ($sub->metadata['flw_failover'] ?? '') === 'payhero')) {
+            return $this->checkPayheroTransactionStatus($sub);
+        }
+
+        if (str_starts_with($checkoutId, 'chg_')) {
+            try {
+                $auth = $this->resolveFlutterwaveAuth();
+                $token = $auth['token'];
+                if (empty($token)) {
+                    return false;
+                }
+
+                $res = Http::withToken($token)
+                    ->withHeaders(['X-Trace-Id' => (string)Str::uuid()])
+                    ->withOptions($this->fastCurlOptions())
+                    ->timeout(8)
+                    ->get("https://f4bexperience.flutterwave.com/charges/{$checkoutId}");
+
+                if ($res->successful()) {
+                    $status = strtolower((string)$res->json('data.status'));
+                    if (in_array($status, ['succeeded', 'successful', 'completed'])) {
+                        $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
+                        $sub->update([
+                            'status' => 'active',
+                            'starts_at' => now(),
+                            'expires_at' => now()->addDays($days),
+                            'metadata' => array_merge($sub->metadata ?? [], ['flw_v4_verified' => $res->json('data')]),
+                        ]);
+                        return true;
+                    }
+                    if (in_array($status, ['failed', 'cancelled'])) {
+                        $sub->update(['status' => 'failed']);
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Flutterwave v4 status check error: ' . $e->getMessage());
+            }
+        }
+
+        return false;
     }
 }

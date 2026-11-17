@@ -526,53 +526,36 @@
                             </label>
                         </div>
 
-                        <!-- v4 Primary Credentials (OAuth 2.0) -->
+                        <!-- v4 Primary Credentials (OAuth 2.0 & AES-256-GCM) -->
                         <div>
                             <div class="text-[11px] font-semibold text-rose-400 mb-2 flex items-center gap-1.5">
-                                <span>⚡ Flutterwave v4 Live Credentials (Client ID & Secret)</span>
+                                <span>⚡ Flutterwave v4 Live Credentials (OAuth 2.0 + AES-256-GCM)</span>
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div>
                                     <label class="block text-[10px] font-semibold text-slate-400 mb-1">v4 Client ID</label>
-                                    <input type="text" name="flutterwave_client_id" value="{{ $settings['flutterwave_client_id'] ?? '' }}" placeholder="e.g. 550e8400-e29b-..." class="field-input font-mono">
+                                    <input type="text" name="flutterwave_client_id" value="{{ $settings['flutterwave_client_id'] ?? '' }}" placeholder="41b13e0a-1bc2-..." class="field-input font-mono">
                                 </div>
                                 <div>
                                     <label class="block text-[10px] font-semibold text-slate-400 mb-1">v4 Client Secret</label>
                                     <input type="password" name="flutterwave_client_secret" value="{{ $settings['flutterwave_client_secret'] ?? '' }}" placeholder="v4 live client secret" class="field-input font-mono">
                                 </div>
                                 <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Webhook Secret Hash</label>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">v4 Encryption Key</label>
+                                    <input type="text" name="flutterwave_encryption_key" value="{{ $settings['flutterwave_encryption_key'] ?? '' }}" placeholder="6e5uIDm7Xcmr..." class="field-input font-mono">
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2.5">
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Webhook Secret Hash (Optional)</label>
                                     <input type="text" name="flutterwave_secret_hash" value="{{ $settings['flutterwave_secret_hash'] ?? '' }}" placeholder="verif-hash signature" class="field-input font-mono">
                                 </div>
-                            </div>
-                            <div class="mt-2.5">
-                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional / Direct checkout page from Flutterwave Dashboard > Payment Links)</label>
-                                <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="https://flutterwave.com/pay/your-link-slug" class="field-input font-mono">
-                                <p class="text-[9px] text-slate-500 mt-1">If your Flutterwave account only provides v4 keys, create a payment link on your Flutterwave dashboard and paste its URL here to redirect users directly.</p>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional Override)</label>
+                                    <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="Leave blank to use built-in v4 Checkout" class="field-input font-mono">
+                                </div>
                             </div>
                         </div>
-
-                        <!-- v3 Legacy Static Keys (Fallback) -->
-                        <details class="pt-1 text-slate-400 group">
-                            <summary class="text-[10px] font-semibold cursor-pointer text-slate-400 hover:text-slate-200 transition-colors list-none flex items-center gap-1">
-                                <span class="group-open:rotate-90 transition-transform">▸</span>
-                                <span>Legacy v3 Static Keys (Optional Fallback)</span>
-                            </summary>
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5">
-                                <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Public Key (v3)</label>
-                                    <input type="text" name="flutterwave_public_key" value="{{ $settings['flutterwave_public_key'] ?? '' }}" placeholder="FLWPUBK-..." class="field-input font-mono">
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Secret Key (v3)</label>
-                                    <input type="text" name="flutterwave_secret_key" value="{{ $settings['flutterwave_secret_key'] ?? '' }}" placeholder="FLWSECK-..." class="field-input font-mono">
-                                </div>
-                                <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Encryption Key</label>
-                                    <input type="text" name="flutterwave_encryption_key" value="{{ $settings['flutterwave_encryption_key'] ?? '' }}" placeholder="Encryption Key" class="field-input font-mono">
-                                </div>
-                            </div>
-                        </details>
                     </div>
                 </div>
             </div>

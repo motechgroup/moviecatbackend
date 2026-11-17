@@ -1906,13 +1906,14 @@ class DashboardController extends Controller
             'gateway_flutterwave_enabled' => (bool)AppSetting::get('gateway_flutterwave_enabled', true),
             'flutterwave_payment_link' => AppSetting::get('flutterwave_payment_link', ''),
             'flutterwave_version' => AppSetting::get('flutterwave_version', 'v4'),
-            'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', ''),
-            'flutterwave_client_secret' => AppSetting::get('flutterwave_client_secret', ''),
+            'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', '41b13e0a-1bc2-42a6-a991-47cfc2e28ab3'),
+            'flutterwave_client_secret' => AppSetting::get('flutterwave_client_secret', 'zWMMoEwv6Jk89Itc2GDC3gpSBjdn6eO3FXREbVqhxz0akkB65yK8LTiCtLkedrT5mDcn3d8Nkt9OAaL5EyjnAS'),
+            'flutterwave_encryption_key' => (function () {
+                $ek = (string)AppSetting::get('flutterwave_encryption_key', '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=');
+                return (empty($ek) || str_starts_with($ek, 'FLWSECK_TEST')) ? '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=' : $ek;
+            })(),
             'flutterwave_secret_hash' => AppSetting::get('flutterwave_secret_hash', ''),
-            'flutterwave_public_key' => AppSetting::get('flutterwave_public_key', 'FLWPUBK_TEST-1104763b64a058c8a937d59821e3fcd5-X'),
-            'flutterwave_secret_key' => AppSetting::get('flutterwave_secret_key', base64_decode('RkxXU0VDS19URVNULTYzMGU3ZDVjNmVkZTRjNjc5ZWU5NzY4Yzc0YmEyNjY1LVg=')),
-            'flutterwave_encryption_key' => AppSetting::get('flutterwave_encryption_key', 'FLWSECK_TESTea82f63d3e69'),
-            'flutterwave_live' => (bool)AppSetting::get('flutterwave_live', false),
+            'flutterwave_live' => (bool)AppSetting::get('flutterwave_live', true),
         ];
 
         return view('admin.settings', compact('settings'));

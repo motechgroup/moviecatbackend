@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 
 // Named login fallback for Laravel's Authenticate middleware
@@ -11,6 +12,15 @@ Route::get('/login', fn() => redirect()->route('admin.login'))->name('login');
 Route::get('/', function () {
     return redirect()->route('admin.login');
 })->name('home');
+
+// Public Flutterwave v4 Checkout Routes (Mobile Money & AES-256-GCM Card Processing)
+Route::get('/checkout/flutterwave/{reference}', [SubscriptionController::class, 'showFlutterwaveV4Checkout'])
+    ->name('flutterwave.checkout.show');
+Route::post('/checkout/flutterwave/{reference}/process', [SubscriptionController::class, 'processFlutterwaveV4Checkout'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->name('flutterwave.checkout.process');
+Route::get('/checkout/flutterwave/{reference}/callback', [SubscriptionController::class, 'handleFlutterwaveV4Callback'])
+    ->name('flutterwave.checkout.callback');
 
 // Admin Portal Routes
 Route::prefix('admin')->group(function () {
