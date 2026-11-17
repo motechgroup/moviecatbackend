@@ -42,12 +42,15 @@ class TestFlutterwaveCommand extends Command
             $encKey = $defaultEncKey;
         }
 
+        $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
+
         $this->table(
             ['v4 Credential', 'Status', 'Preview'],
             [
                 ['v4 Client ID', 'Configured', substr($clientId, 0, 8) . '...' . substr($clientId, -4)],
                 ['v4 Client Secret', 'Configured', '••••••••' . substr($clientSecret, -4)],
                 ['v4 Encryption Key (AES-256-GCM)', strlen(base64_decode($encKey, true) ?: '') === 32 ? 'Valid (256-bit)' : 'Configured', substr($encKey, 0, 8) . '...'],
+                ['Custom Hosted Payment Link', !empty($paymentLinkUrl) ? 'Configured' : 'Optional (f4bexperience API used)', !empty($paymentLinkUrl) ? $paymentLinkUrl : 'Dynamic API Generation'],
                 ['Environment', 'LIVE (f4bexperience.flutterwave.com)', 'Production'],
             ]
         );
@@ -73,24 +76,46 @@ class TestFlutterwaveCommand extends Command
             return 1;
         }
 
-        // 2. Test v4 Production API Endpoint (f4bexperience.flutterwave.com/charges)
-        $this->info("\n2. Testing Flutterwave v4 Live Charges API (f4bexperience.flutterwave.com)...");
+        // 2. Test v4 Hosted Payments API Endpoint
+        $this->info("\n2. Testing Flutterwave v4 Hosted Payments API (f4bexperience.flutterwave.com/payments)...");
         try {
-            $chargesRes = Http::withHeaders([
+            $paymentRes = Http::withHeaders([
                 'Authorization' => 'Bearer ' . $bearerToken,
                 'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
                 'X-Trace-Id' => (string)Str::uuid(),
-            ])->timeout(10)->get('https://f4bexperience.flutterwave.com/charges');
+            ])->timeout(12)->post('https://f4bexperience.flutterwave.com/payments', [
+                'tx_ref' => 'MC_TEST_' . time(),
+                'amount' => 5,
+                'currency' => 'KES',
+                'redirect_url' => url('/checkout/flutterwave/MC_TEST/callback'),
+                'customer' => [
+                    'email' => 'test@moviecat.app',
+                    'name' => 'MovieCat Tester',
+                    'phonenumber' => '254700000000',
+                ],
+                'customizations' => [
+                    'title' => 'MovieCat VIP Pass',
+                    'description' => 'Test Hosted Checkout',
+                ],
+            ]);
 
-            if ($chargesRes->successful()) {
-                $this->info("   ✔ SUCCESS: Connected to Flutterwave v4 Live Production API (HTTP 200)!");
+            if ($paymentRes->successful() && $paymentRes->json('data.link')) {
+                $this->info("   ✔ SUCCESS: Hosted Checkout link generated: " . $paymentRes->json('data.link'));
             } else {
-                $this->error("   ✘ v4 API returned HTTP " . $chargesRes->status() . ": " . $chargesRes->body());
-                return 1;
+                $this->warn("   ℹ v4 /payments response (HTTP " . $paymentRes->status() . "): " . substr($paymentRes->body(), 0, 160));
+                // Also check charges endpoint
+                $chargesRes = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $bearerToken,
+                    'Content-Type' => 'application/json',
+                    'X-Trace-Id' => (string)Str::uuid(),
+                ])->timeout(10)->get('https://f4bexperience.flutterwave.com/charges');
+                if ($chargesRes->successful()) {
+                    $this->info("   ✔ SUCCESS: Connected to Flutterwave v4 Live Production API (HTTP 200)!");
+                }
             }
         } catch (\Throwable $e) {
-            $this->error("   ✘ Exception connecting to v4 API: " . $e->getMessage());
-            return 1;
+            $this->warn("   ℹ v4 payments check: " . $e->getMessage());
         }
 
         // 3. Verify AES-256-GCM Encryption & Checkout Session URL

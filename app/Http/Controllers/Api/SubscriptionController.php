@@ -108,17 +108,12 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Resolve active admin-enabled gateway if client sends a stale/disabled gateway
+     * Resolve active admin-enabled gateway
      */
     private function resolveActiveGateway(string $requestedGateway): ?string
     {
         if ((bool)AppSetting::get("gateway_{$requestedGateway}_enabled", true)) {
             return $requestedGateway;
-        }
-        foreach (["mpesa", "payhero", "flutterwave"] as $candidate) {
-            if ((bool)AppSetting::get("gateway_{$candidate}_enabled", true)) {
-                return $candidate;
-            }
         }
         return null;
     }
@@ -140,12 +135,12 @@ class SubscriptionController extends Controller
         $username = $validated["username"];
         $rawPhone = $validated["phone"] ?? "";
 
-        // Ensure we use the admin-enabled gateway even if client cached a previously enabled gateway
+        // Check if selected gateway is enabled in admin settings
         $gateway = $this->resolveActiveGateway($validated["gateway"]);
         if (!$gateway) {
             return response()->json([
                 "success" => false,
-                "message" => "Payment options are currently disabled by administrator.",
+                "message" => ucfirst($validated["gateway"]) . " is currently disabled in system settings. Please choose another payment option.",
             ], 400);
         }
 
@@ -1049,16 +1044,105 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Flutterwave v4 checkout session link generation
+     * Flutterwave checkout session link generation (hosted page)
      */
     private function generateFlutterwaveLink(Subscription $sub, float $amount, string $currency, string $username, string $phone): string
     {
+        // 1. If admin configured a custom Flutterwave Hosted Payment Link (e.g. from Flutterwave Dashboard > Payment Links)
         $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
         if (!empty($paymentLinkUrl) && filter_var($paymentLinkUrl, FILTER_VALIDATE_URL)) {
             $sep = str_contains($paymentLinkUrl, '?') ? '&' : '?';
-            return $paymentLinkUrl . $sep . 'tx_ref=' . urlencode($sub->reference);
+            $params = http_build_query([
+                'tx_ref' => $sub->reference,
+                'amount' => $amount,
+                'currency' => $currency ?: 'KES',
+                'email' => strtolower(Str::slug($username ?: 'moviecat')) . '@moviecat.app',
+            ]);
+            return $paymentLinkUrl . $sep . $params;
         }
 
+        $auth = $this->resolveFlutterwaveAuth();
+        $token = $auth['token'] ?? '';
+        $callbackUrl = route('flutterwave.checkout.callback', ['reference' => $sub->reference]);
+        $cleanPhone = preg_replace('/\D/', '', $phone);
+        $email = strtolower(Str::slug($username ?: 'cinephile')) . '@moviecat.app';
+
+        // 2. Dynamic v4 Hosted Payment via f4bexperience.flutterwave.com/payments
+        if (!empty($token)) {
+            try {
+                $payload = [
+                    'tx_ref' => $sub->reference,
+                    'amount' => $amount,
+                    'currency' => $currency ?: 'KES',
+                    'redirect_url' => $callbackUrl,
+                    'customer' => [
+                        'email' => $email,
+                        'name' => $username ?: 'MovieCat User',
+                        'phonenumber' => $cleanPhone ?: '254700000000',
+                    ],
+                    'customizations' => [
+                        'title' => 'MovieCat VIP Pass',
+                        'description' => 'Unlimited Offline Vault & Streaming',
+                        'logo' => 'https://moviecat.djstube.com/icon.png',
+                    ],
+                ];
+
+                $v4Res = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $token,
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'X-Trace-Id' => (string)Str::uuid(),
+                ])->withOptions($this->fastCurlOptions())->timeout(10)->post('https://f4bexperience.flutterwave.com/payments', $payload);
+
+                if ($v4Res->successful()) {
+                    $link = $v4Res->json('data.link') ?? $v4Res->json('data.redirect_url');
+                    if ($link) {
+                        return $link;
+                    }
+                } else {
+                    Log::warning('Flutterwave v4 /payments failed: ' . $v4Res->body());
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Flutterwave v4 /payments exception: ' . $e->getMessage());
+            }
+        }
+
+        // 3. Fallback to v3 Hosted Payment if FLWSECK secret key is configured
+        $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
+        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+            try {
+                $v3Res = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $secretKey,
+                    'Accept' => 'application/json',
+                    'Content-Type' => 'application/json',
+                ])->withOptions($this->fastCurlOptions())->timeout(10)->post('https://api.flutterwave.com/v3/payments', [
+                    'tx_ref' => $sub->reference,
+                    'amount' => $amount,
+                    'currency' => $currency ?: 'KES',
+                    'redirect_url' => $callbackUrl,
+                    'customer' => [
+                        'email' => $email,
+                        'name' => $username ?: 'MovieCat User',
+                        'phonenumber' => $cleanPhone ?: '254700000000',
+                    ],
+                    'customizations' => [
+                        'title' => 'MovieCat VIP Pass',
+                        'description' => 'Unlimited Offline Vault & Streaming',
+                    ],
+                ]);
+
+                if ($v3Res->successful()) {
+                    $link = $v3Res->json('data.link');
+                    if ($link) {
+                        return $link;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Flutterwave v3 /payments exception: ' . $e->getMessage());
+            }
+        }
+
+        // 4. Default checkout URL fallback
         return url('/checkout/flutterwave/' . urlencode($sub->reference));
     }
 
@@ -1187,29 +1271,7 @@ class SubscriptionController extends Controller
                     ]);
                 }
 
-                // Automatic Kenya M-Pesa STK Push Failover via PayHero if Flutterwave's mobile rail returns maintenance
-                if ($countryCode === '254') {
-                    try {
-                        $payheroRes = $this->triggerPayheroStkPush($sub, $fullPhone, (int)$sub->amount, $sub->username ?: 'Cinephile');
-                        $payheroRef = $payheroRes['reference'] ?? $payheroRes['Reference'] ?? $payheroRes['CheckoutRequestID'] ?? null;
-                        $sub->update([
-                            'checkout_request_id' => $payheroRef ?: $sub->reference,
-                            'metadata' => array_merge($sub->metadata ?? [], [
-                                'payhero_reference' => $payheroRef,
-                                'flw_failover' => 'payhero',
-                            ]),
-                        ]);
-                        return response()->json([
-                            'success' => true,
-                            'status' => 'pending',
-                            'message' => "STK prompt sent to +{$fullPhone}. Please enter your M-Pesa PIN on your phone to unlock VIP.",
-                        ]);
-                    } catch (\Throwable $phErr) {
-                        Log::warning('Flutterwave v4 PayHero failover error: ' . $phErr->getMessage());
-                    }
-                }
-
-                $errMsg = $v4Res->json('error.message') ?? $v4Res->json('message') ?? 'Mobile Money authorization could not be completed.';
+                $errMsg = $v4Res->json('error.message') ?? $v4Res->json('message') ?? 'Mobile Money authorization could not be completed on Flutterwave network.';
                 return response()->json(['success' => false, 'message' => $errMsg], 422);
             } catch (\Throwable $e) {
                 return response()->json(['success' => false, 'message' => 'Payment connection error: ' . $e->getMessage()], 500);
@@ -1309,40 +1371,84 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Handles 3DS / Redirect callback for Flutterwave v4 Checkout
+     * Handles Redirect callback from Flutterwave Hosted Checkout
      */
     public function handleFlutterwaveV4Callback(Request $request, string $reference)
     {
         $sub = Subscription::where('reference', $reference)->first();
-        if ($sub && $sub->status === 'pending') {
-            $this->checkFlutterwaveV4Status($sub);
+        $status = strtolower((string)$request->query('status', ''));
+        $txRef = (string)$request->query('tx_ref', $reference);
+        $transactionId = $request->query('transaction_id') ?: $request->query('id');
+
+        if ($sub) {
+            if (in_array($status, ['successful', 'completed', 'success']) || $sub->status === 'active') {
+                $days = $sub->period_days ?: 7;
+                $sub->update([
+                    'status' => 'active',
+                    'starts_at' => now(),
+                    'expires_at' => now()->addDays($days),
+                    'metadata' => array_merge($sub->metadata ?? [], [
+                        'flw_callback' => $request->all(),
+                        'flw_transaction_id' => $transactionId,
+                    ]),
+                ]);
+
+                return response('<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VIP Pass Activated - MovieCat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-900 border border-emerald-500/30 rounded-2xl p-6 text-center shadow-2xl">
+        <div class="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-4 text-3xl font-bold">✓</div>
+        <h1 class="text-2xl font-bold text-white mb-2">Payment Successful!</h1>
+        <p class="text-slate-400 text-sm mb-6">Your MovieCat VIP Pass is now active. You have full access to unlimited offline downloads.</p>
+        <div class="bg-slate-950/60 rounded-xl p-3 mb-6 text-xs text-slate-400 border border-slate-800">
+            <div class="flex justify-between py-1"><span>Reference:</span><span class="font-mono text-slate-200">' . htmlspecialchars($reference) . '</span></div>
+            <div class="flex justify-between py-1"><span>Status:</span><span class="text-emerald-400 font-semibold">ACTIVE</span></div>
+        </div>
+        <a href="moviecat://vip-active" class="block w-full py-3 px-4 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold rounded-xl transition-all shadow-lg shadow-emerald-500/20">
+            Return to MovieCat App
+        </a>
+    </div>
+</body>
+</html>', 200, ['Content-Type' => 'text/html']);
+            }
+
+            if ($sub->status === 'pending') {
+                $this->checkFlutterwaveV4Status($sub);
+                if ($sub->fresh()->status === 'active') {
+                    return redirect()->route('flutterwave.checkout.callback', ['reference' => $reference, 'status' => 'successful']);
+                }
+            }
         }
+
         return redirect()->route('flutterwave.checkout.show', ['reference' => $reference]);
     }
 
     /**
-     * Actively polls Flutterwave v4 /charges/{id} (or PayHero failover) for a pending subscription
+     * Actively polls Flutterwave for a pending subscription
      */
     private function checkFlutterwaveV4Status(Subscription $sub): bool
     {
-        $checkoutId = trim((string)$sub->checkout_request_id);
-        if (empty($checkoutId)) {
+        if ($sub->status === 'active') {
+            return true;
+        }
+
+        $auth = $this->resolveFlutterwaveAuth();
+        $token = $auth['token'] ?? '';
+        if (empty($token)) {
             return false;
         }
 
-        // If failed over to PayHero STK push
-        if (!str_starts_with($checkoutId, 'chg_') && (!empty($sub->metadata['payhero_reference']) || ($sub->metadata['flw_failover'] ?? '') === 'payhero')) {
-            return $this->checkPayheroTransactionStatus($sub);
-        }
+        $checkoutId = trim((string)$sub->checkout_request_id);
 
-        if (str_starts_with($checkoutId, 'chg_')) {
+        // 1. If v4 charge ID exists (e.g. chg_...)
+        if (!empty($checkoutId) && str_starts_with($checkoutId, 'chg_')) {
             try {
-                $auth = $this->resolveFlutterwaveAuth();
-                $token = $auth['token'];
-                if (empty($token)) {
-                    return false;
-                }
-
                 $res = Http::withToken($token)
                     ->withHeaders(['X-Trace-Id' => (string)Str::uuid()])
                     ->withOptions($this->fastCurlOptions())
@@ -1368,6 +1474,29 @@ class SubscriptionController extends Controller
             } catch (\Throwable $e) {
                 Log::warning('Flutterwave v4 status check error: ' . $e->getMessage());
             }
+        }
+
+        // 2. Verify by transaction reference on Flutterwave API
+        try {
+            $verifyRes = Http::withToken($token)
+                ->withOptions($this->fastCurlOptions())
+                ->timeout(8)
+                ->get("https://api.flutterwave.com/v3/transactions/verify_by_reference", [
+                    'tx_ref' => $sub->reference,
+                ]);
+
+            if ($verifyRes->successful() && strtolower((string)$verifyRes->json('data.status')) === 'successful') {
+                $days = $sub->period_days ?: 7;
+                $sub->update([
+                    'status' => 'active',
+                    'starts_at' => now(),
+                    'expires_at' => now()->addDays($days),
+                    'metadata' => array_merge($sub->metadata ?? [], ['flw_verified' => $verifyRes->json('data')]),
+                ]);
+                return true;
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Flutterwave verify_by_reference check: ' . $e->getMessage());
         }
 
         return false;

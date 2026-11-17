@@ -551,8 +551,9 @@
                                     <input type="text" name="flutterwave_secret_hash" value="{{ $settings['flutterwave_secret_hash'] ?? '' }}" placeholder="verif-hash signature" class="field-input font-mono">
                                 </div>
                                 <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional Override)</label>
-                                    <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="Leave blank to use built-in v4 Checkout" class="field-input font-mono">
+                                    <label class="block text-[10px] font-semibold text-emerald-400 mb-1">Flutterwave Hosted Payment Link URL (Recommended)</label>
+                                    <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="https://flutterwave.com/pay/moviecat (from Flutterwave Dashboard > Payment Links)" class="field-input font-mono">
+                                    <p class="text-[9px] text-slate-400 mt-1">Paste your Flutterwave Payment Link from Flutterwave Dashboard &gt; Payment Links so mobile users are taken directly to your official Flutterwave hosted page.</p>
                                 </div>
                             </div>
                         </div>
