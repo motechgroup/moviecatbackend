@@ -1043,6 +1043,13 @@ class SubscriptionController extends Controller
      */
     private function generateFlutterwaveLink(Subscription $sub, float $amount, string $currency, string $username, string $phone): string
     {
+        // 1. Direct Payment Link configured by admin (e.g. created on Flutterwave Dashboard)
+        $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
+        if (!empty($paymentLinkUrl) && filter_var($paymentLinkUrl, FILTER_VALIDATE_URL)) {
+            $sep = str_contains($paymentLinkUrl, '?') ? '&' : '?';
+            return $paymentLinkUrl . $sep . 'tx_ref=' . urlencode($sub->reference);
+        }
+
         $auth = $this->resolveFlutterwaveAuth();
         $bearerToken = $auth['token'];
         $callbackUrl = url("/api/v1/subscription/webhook/flutterwave");

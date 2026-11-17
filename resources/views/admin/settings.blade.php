@@ -545,6 +545,11 @@
                                     <input type="text" name="flutterwave_secret_hash" value="{{ $settings['flutterwave_secret_hash'] ?? '' }}" placeholder="verif-hash signature" class="field-input font-mono">
                                 </div>
                             </div>
+                            <div class="mt-2.5">
+                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional / Direct checkout page from Flutterwave Dashboard > Payment Links)</label>
+                                <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="https://flutterwave.com/pay/your-link-slug" class="field-input font-mono">
+                                <p class="text-[9px] text-slate-500 mt-1">If your Flutterwave account only provides v4 keys, create a payment link on your Flutterwave dashboard and paste its URL here to redirect users directly.</p>
+                            </div>
                         </div>
 
                         <!-- v3 Legacy Static Keys (Fallback) -->

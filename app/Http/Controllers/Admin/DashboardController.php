@@ -1904,6 +1904,7 @@ class DashboardController extends Controller
             'payhero_channel_id' => AppSetting::get('payhero_channel_id', '14226'),
 
             'gateway_flutterwave_enabled' => (bool)AppSetting::get('gateway_flutterwave_enabled', true),
+            'flutterwave_payment_link' => AppSetting::get('flutterwave_payment_link', ''),
             'flutterwave_version' => AppSetting::get('flutterwave_version', 'v4'),
             'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', ''),
             'flutterwave_client_secret' => AppSetting::get('flutterwave_client_secret', ''),
@@ -1965,6 +1966,7 @@ class DashboardController extends Controller
 
         // Flutterwave Settings (v4 OAuth 2.0 & v3 Legacy)
         AppSetting::set('gateway_flutterwave_enabled', (bool)$request->has('gateway_flutterwave_enabled'), 'gateways');
+        if ($request->has('flutterwave_payment_link')) AppSetting::set('flutterwave_payment_link', trim($request->input('flutterwave_payment_link')), 'flutterwave');
         if ($request->has('flutterwave_version')) AppSetting::set('flutterwave_version', trim($request->input('flutterwave_version')), 'flutterwave');
         if ($request->has('flutterwave_client_id')) AppSetting::set('flutterwave_client_id', trim($request->input('flutterwave_client_id')), 'flutterwave');
         if ($request->has('flutterwave_client_secret')) AppSetting::set('flutterwave_client_secret', trim($request->input('flutterwave_client_secret')), 'flutterwave');
