@@ -76,41 +76,15 @@ class ConfigController extends Controller
         }
 
         $activeSub = Subscription::getActiveFor($deviceId, $username);
+        $detectedCountry = DeviceController::resolveCountryCodeForRequest($request);
+        $gateways = DeviceController::resolveGatewaysForCountry($detectedCountry);
 
-        $gateways = [];
-        if (AppSetting::get("gateway_mpesa_enabled", true)) {
-            $gateways[] = [
-                "id" => "mpesa",
-                "name" => "M-Pesa (Direct STK Push)",
-                "subtitle" => "Instant Safaricom PIN prompt on your phone",
-                "badge" => "Instant",
-                "icon" => "phone-portrait-outline",
-            ];
-            if (!$activeSub && (bool)AppSetting::get("vault_subscription_enabled", false)) {
-                app()->terminating(function () {
-                    try {
-                        app(SubscriptionController::class)->prewarmMpesaToken();
-                    } catch (\Throwable) {}
-                });
-            }
-        }
-        if (AppSetting::get("gateway_payhero_enabled", true)) {
-            $gateways[] = [
-                "id" => "payhero",
-                "name" => "PayHero",
-                "subtitle" => "Fast M-Pesa & Mobile Money checkout",
-                "badge" => "Fast",
-                "icon" => "flash-outline",
-            ];
-        }
-        if (AppSetting::get("gateway_flutterwave_enabled", true)) {
-            $gateways[] = [
-                "id" => "flutterwave",
-                "name" => "Flutterwave (East Africa)",
-                "subtitle" => "Kenya, Uganda, Tanzania, Rwanda • M-Pesa, Airtel, Card",
-                "badge" => "EA Regional",
-                "icon" => "globe-outline",
-            ];
+        if ($detectedCountry === 'KE' && AppSetting::get("gateway_mpesa_enabled", true) && !$activeSub && (bool)AppSetting::get("vault_subscription_enabled", false)) {
+            app()->terminating(function () {
+                try {
+                    app(SubscriptionController::class)->prewarmMpesaToken();
+                } catch (\Throwable) {}
+            });
         }
 
         return response()->json([
@@ -198,6 +172,7 @@ class ConfigController extends Controller
             })(),
             "subscription" => [
                 "enabled" => (bool)AppSetting::get("vault_subscription_enabled", false),
+                "detected_country" => $detectedCountry,
                 "package_name" => $packageName,
                 "currency" => $currency,
                 "plans" => $plans,

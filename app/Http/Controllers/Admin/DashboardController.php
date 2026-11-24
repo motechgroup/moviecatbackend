@@ -1954,6 +1954,7 @@ class DashboardController extends Controller
             'payhero_channel_id' => AppSetting::get('payhero_channel_id', '14226'),
 
             'gateway_flutterwave_enabled' => (bool)AppSetting::get('gateway_flutterwave_enabled', true),
+            'flutterwave_allowed_countries' => AppSetting::get('flutterwave_allowed_countries', 'UG,TZ,RW,NG,GH,ZA,ZM,MW,GB,US,QA,AE,CA,*'),
             'flutterwave_payment_link' => AppSetting::get('flutterwave_payment_link', ''),
             'flutterwave_version' => AppSetting::get('flutterwave_version', 'v4'),
             'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', '41b13e0a-1bc2-42a6-a991-47cfc2e28ab3'),
@@ -2023,6 +2024,25 @@ class DashboardController extends Controller
 
         // Flutterwave Settings (v4 OAuth 2.0 & v3 Legacy)
         AppSetting::set('gateway_flutterwave_enabled', (bool)$request->has('gateway_flutterwave_enabled'), 'gateways');
+        if ($request->has('flutterwave_countries_present')) {
+            $selectedCountries = is_array($request->input('flutterwave_countries'))
+                ? $request->input('flutterwave_countries')
+                : [];
+            $customRaw = trim((string)$request->input('flutterwave_custom_countries', ''));
+            if ($customRaw !== '') {
+                foreach (explode(',', $customRaw) as $cc) {
+                    $cc = strtoupper(trim($cc));
+                    if (strlen($cc) === 2 || $cc === '*') {
+                        $selectedCountries[] = $cc;
+                    }
+                }
+            }
+            $cleanList = array_values(array_unique(array_filter(array_map(
+                fn($c) => strtoupper(trim((string)$c)),
+                $selectedCountries
+            ))));
+            AppSetting::set('flutterwave_allowed_countries', implode(',', $cleanList), 'flutterwave');
+        }
         if ($request->has('flutterwave_payment_link')) AppSetting::set('flutterwave_payment_link', trim($request->input('flutterwave_payment_link')), 'flutterwave');
         if ($request->has('flutterwave_version')) AppSetting::set('flutterwave_version', trim($request->input('flutterwave_version')), 'flutterwave');
         if ($request->filled('flutterwave_client_id')) AppSetting::set('flutterwave_client_id', trim($request->input('flutterwave_client_id')), 'flutterwave');

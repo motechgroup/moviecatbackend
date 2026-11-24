@@ -173,34 +173,7 @@ class DeviceController extends Controller
         $vaultSubEnabled = (bool)AppSetting::get('vault_subscription_enabled', false);
         $activeSub = Subscription::getActiveFor($deviceId, $deviceUsername);
 
-        $gateways = [];
-        if (AppSetting::get('gateway_mpesa_enabled', true)) {
-            $gateways[] = [
-                'id' => 'mpesa',
-                'name' => 'M-Pesa (Direct STK Push)',
-                'subtitle' => 'Instant Safaricom PIN prompt on your phone',
-                'badge' => 'Instant',
-                'icon' => 'phone-portrait-outline',
-            ];
-        }
-        if (AppSetting::get('gateway_payhero_enabled', true)) {
-            $gateways[] = [
-                'id' => 'payhero',
-                'name' => 'PayHero',
-                'subtitle' => 'Fast M-Pesa & Mobile Money checkout',
-                'badge' => 'Fast',
-                'icon' => 'flash-outline',
-            ];
-        }
-        if (AppSetting::get('gateway_flutterwave_enabled', true)) {
-            $gateways[] = [
-                'id' => 'flutterwave',
-                'name' => 'Flutterwave (East Africa)',
-                'subtitle' => 'Kenya, Uganda, Tanzania, Rwanda • M-Pesa, Airtel, Card',
-                'badge' => 'EA Regional',
-                'icon' => 'globe-outline',
-            ];
-        }
+        $gateways = self::resolveGatewaysForCountry($countryCode ?: 'KE');
 
         return response()->json([
             'success' => true,
@@ -312,5 +285,115 @@ class DeviceController extends Controller
         // Short negative cache (30 min) so failed lookups don't slow down heartbeats
         Cache::put($cacheKey, [], now()->addMinutes(30));
         return null;
+    }
+
+    /**
+     * Resolves the authoritative 2-letter ISO country code for an incoming API request
+     */
+    public static function resolveCountryCodeForRequest(Request $request): string
+    {
+        $cfCountry = strtoupper(trim((string)$request->header('CF-IPCountry')));
+        if (strlen($cfCountry) === 2 && $cfCountry !== 'XX') {
+            return $cfCountry;
+        }
+
+        $candidates = [
+            $request->header('CF-Connecting-IP'),
+            $request->header('X-Real-IP'),
+            explode(',', (string)$request->header('X-Forwarded-For'))[0] ?? null,
+            $request->ip(),
+        ];
+        foreach ($candidates as $cand) {
+            $ip = trim((string)$cand);
+            if ($ip && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                $geo = self::lookupGeoByIp($ip);
+                if ($geo && !empty($geo['country_code']) && strlen($geo['country_code']) === 2 && $geo['country_code'] !== 'XX') {
+                    return strtoupper($geo['country_code']);
+                }
+                break;
+            }
+        }
+
+        $deviceId = $request->header('X-Device-Id', $request->query('device_id'));
+        if ($deviceId) {
+            $storedCode = strtoupper(trim((string)Device::where('device_id', $deviceId)->value('country_code')));
+            if (strlen($storedCode) === 2 && $storedCode !== 'XX') {
+                return $storedCode;
+            }
+        }
+
+        $headerCode = strtoupper(trim((string)($request->header('X-Country-Code') ?: $request->query('country_code', ''))));
+        if (strlen($headerCode) === 2 && $headerCode !== 'XX') {
+            return $headerCode;
+        }
+
+        return 'KE';
+    }
+
+    /**
+     * Filters enabled payment gateways based on user's detected country:
+     * - Kenya (KE): shows active M-Pesa / PayHero (and Flutterwave only if KE is explicitly enabled in Flutterwave countries)
+     * - Other countries: hides Kenya-only gateways and shows Flutterwave only if the country (or '*' All International) is enabled by admin
+     */
+    public static function resolveGatewaysForCountry(string $countryCode): array
+    {
+        $code = strtoupper(trim($countryCode ?: 'KE'));
+        $gateways = [];
+
+        $mpesaEnabled = (bool)AppSetting::get('gateway_mpesa_enabled', true);
+        $payheroEnabled = (bool)AppSetting::get('gateway_payhero_enabled', true);
+        $flutterwaveEnabled = (bool)AppSetting::get('gateway_flutterwave_enabled', true);
+
+        $rawAllowed = (string)AppSetting::get('flutterwave_allowed_countries', 'UG,TZ,RW,NG,GH,ZA,ZM,MW,GB,US,QA,AE,CA,*');
+        $allowedCountries = array_values(array_filter(array_map(
+            fn($c) => strtoupper(trim($c)),
+            explode(',', $rawAllowed)
+        )));
+
+        if ($code === 'KE') {
+            if ($mpesaEnabled) {
+                $gateways[] = [
+                    'id' => 'mpesa',
+                    'name' => 'M-Pesa (Direct STK Push)',
+                    'subtitle' => 'Instant Safaricom PIN prompt on your phone',
+                    'badge' => 'Instant',
+                    'icon' => 'phone-portrait-outline',
+                ];
+            }
+            if ($payheroEnabled) {
+                $gateways[] = [
+                    'id' => 'payhero',
+                    'name' => 'PayHero',
+                    'subtitle' => 'Fast M-Pesa & Mobile Money checkout',
+                    'badge' => 'Fast',
+                    'icon' => 'flash-outline',
+                ];
+            }
+            if ($flutterwaveEnabled && in_array('KE', $allowedCountries, true)) {
+                $gateways[] = [
+                    'id' => 'flutterwave',
+                    'name' => 'Flutterwave (Card & Mobile Money)',
+                    'subtitle' => 'M-Pesa, Airtel, Visa & Mastercard',
+                    'badge' => 'Card / Mobile',
+                    'icon' => 'globe-outline',
+                ];
+            }
+        } else {
+            $flwAllowedForCountry = in_array($code, $allowedCountries, true)
+                || in_array('*', $allowedCountries, true)
+                || in_array('ALL', $allowedCountries, true);
+
+            if ($flutterwaveEnabled && $flwAllowedForCountry) {
+                $gateways[] = [
+                    'id' => 'flutterwave',
+                    'name' => 'Flutterwave (Card & Regional)',
+                    'subtitle' => 'Mobile Money, Visa & Mastercard',
+                    'badge' => 'Global',
+                    'icon' => 'globe-outline',
+                ];
+            }
+        }
+
+        return $gateways;
     }
 }

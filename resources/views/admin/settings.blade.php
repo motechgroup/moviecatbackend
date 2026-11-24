@@ -568,6 +568,53 @@
                                 <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional Fallback)</label>
                                 <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="Leave blank to use Flutterwave's dynamic hosted checkout page" class="field-input font-mono w-full">
                             </div>
+
+                            <!-- Flutterwave Country Routing Controls -->
+                            @php
+                                $flwAllowedArr = array_values(array_filter(array_map(
+                                    fn($c) => strtoupper(trim($c)),
+                                    explode(',', (string)($settings['flutterwave_allowed_countries'] ?? 'UG,TZ,RW,NG,GH,ZA,ZM,MW,GB,US,QA,AE,CA,*'))
+                                )));
+                                $presetCountries = [
+                                    'UG' => 'Uganda (UG)',
+                                    'TZ' => 'Tanzania (TZ)',
+                                    'RW' => 'Rwanda (RW)',
+                                    'NG' => 'Nigeria (NG)',
+                                    'GH' => 'Ghana (GH)',
+                                    'ZA' => 'South Africa (ZA)',
+                                    'ZM' => 'Zambia (ZM)',
+                                    'MW' => 'Malawi (MW)',
+                                    'GB' => 'United Kingdom (GB)',
+                                    'US' => 'United States (US)',
+                                    'QA' => 'Qatar (QA)',
+                                    'AE' => 'UAE (AE)',
+                                    'CA' => 'Canada (CA)',
+                                    'KE' => 'Kenya (KE)',
+                                    '*'  => 'All Other International (*)',
+                                ];
+                                $extraCustom = array_diff($flwAllowedArr, array_keys($presetCountries));
+                            @endphp
+                            <div class="mt-3 p-3.5 rounded-xl bg-teal-500/5 border border-teal-500/20 space-y-2.5">
+                                <input type="hidden" name="flutterwave_countries_present" value="1">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-teal-300">🌍 Flutterwave Allowed Countries (Geo-Routing)</label>
+                                    <p class="text-[10px] text-slate-400 mt-0.5">
+                                        Kenya (KE) users automatically see your active <strong>M-Pesa / PayHero</strong> gateway. Select which countries should display <strong>Flutterwave</strong> below (check Kenya too only if you want Flutterwave offered alongside M-Pesa/PayHero in Kenya).
+                                    </p>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                                    @foreach($presetCountries as $code => $label)
+                                        <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/10 hover:border-teal-500/40 text-[11px] text-slate-200 cursor-pointer">
+                                            <input type="checkbox" name="flutterwave_countries[]" value="{{ $code }}" {{ in_array($code, $flwAllowedArr, true) ? 'checked' : '' }} class="w-3.5 h-3.5 accent-teal-500 rounded">
+                                            <span class="truncate">{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">Additional Country ISO Codes (comma-separated, optional)</label>
+                                    <input type="text" name="flutterwave_custom_countries" value="{{ implode(',', $extraCustom) }}" placeholder="e.g. DE,FR,AU,IN" class="field-input font-mono w-full">
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
