@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\SecurityEvent;
 use App\Models\Subscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,15 +36,23 @@ class SubscriptionController extends Controller
     }
 
     /**
-     * Check subscription status for a device / username
+     * Generate an HMAC-SHA256 signature binding an active license to a specific device, expiry, and reference
+     */
+    private function signLicense(string $deviceId, string $expiresAtIso, ?string $reference = null): string
+    {
+        $payload = "{$deviceId}|{$expiresAtIso}|" . ($reference ?? "");
+        return hash_hmac("sha256", $payload, (string)config("app.key"));
+    }
+
+    /**
+     * Check subscription status for a device (device_id required to prevent username-only enumeration)
      */
     public function status(Request $request): JsonResponse
     {
-        $deviceId = $request->header("X-Device-Id", $request->query("device_id"));
-        $username = $request->header("X-Username", $request->query("username"));
+        $deviceId = trim((string)$request->header("X-Device-Id", $request->query("device_id", "")));
 
         $enabled = (bool)AppSetting::get("vault_subscription_enabled", false);
-        $activeSub = Subscription::getActiveFor($deviceId, $username);
+        $activeSub = !empty($deviceId) ? Subscription::getActiveForDevice($deviceId) : null;
 
         // Pre-warm M-Pesa Daraja OAuth token after response is sent if user is not active yet
         if ($enabled && !$activeSub && (bool)AppSetting::get("gateway_mpesa_enabled", true)) {
@@ -52,13 +61,19 @@ class SubscriptionController extends Controller
             });
         }
 
+        $expiresAtIso = $activeSub && $activeSub->expires_at ? $activeSub->expires_at->toIso8601String() : null;
+        $licenseSig = ($activeSub && $expiresAtIso && !empty($deviceId))
+            ? $this->signLicense($deviceId, $expiresAtIso, $activeSub->reference)
+            : null;
+
         return response()->json([
             "success" => true,
             "vault_subscription_enabled" => $enabled,
             "is_active" => $activeSub ? true : false,
-            "expires_at" => $activeSub ? $activeSub->expires_at->toIso8601String() : null,
+            "expires_at" => $expiresAtIso,
             "package_id" => $activeSub ? $activeSub->package_id : null,
             "reference" => $activeSub ? $activeSub->reference : null,
+            "license_sig" => $licenseSig,
         ]);
     }
 
@@ -94,8 +109,8 @@ class SubscriptionController extends Controller
     public function prewarmMpesaToken(): void
     {
         try {
-            $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
-            $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
+            $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", ""));
+            $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", ""));
             if (empty($consumerKey) || empty($consumerSecret)) {
                 return;
             }
@@ -306,8 +321,7 @@ class SubscriptionController extends Controller
     {
         $reference = $request->query("reference");
         $checkoutRequestId = $request->query("checkout_request_id");
-        $deviceId = $request->query("device_id");
-        $username = $request->query("username");
+        $deviceId = trim((string)$request->header("X-Device-Id", $request->query("device_id", "")));
 
         $sub = null;
         if (!empty($reference) || !empty($checkoutRequestId)) {
@@ -323,13 +337,40 @@ class SubscriptionController extends Controller
 
         // When a specific transaction is being polled, ONLY verify that transaction
         if ($sub) {
+            // Prevent cross-device transaction hijacking / probing
+            if (!empty($sub->device_id) && !empty($deviceId) && $sub->device_id !== $deviceId) {
+                try {
+                    SecurityEvent::create([
+                        'ip_address' => $request->ip(),
+                        'attack_type' => 'payment_tampering',
+                        'severity' => 'high',
+                        'method' => $request->method(),
+                        'uri' => $request->path(),
+                        'target_interest' => 'Cross-Device Payment Query Probe',
+                        'payload_snippet' => mb_substr("ref={$sub->reference} expected_device={$sub->device_id} got_device={$deviceId}", 0, 500),
+                        'user_agent' => mb_substr((string)$request->userAgent(), 0, 255),
+                        'action_taken' => 'blocked',
+                    ]);
+                } catch (Throwable) {}
+
+                return response()->json([
+                    "success" => false,
+                    "paid" => false,
+                    "message" => "Unauthorized transaction query.",
+                ], 403);
+            }
+
             // If already confirmed active in DB
             if ($sub->status === "active" && $sub->expires_at && $sub->expires_at->isFuture()) {
+                $expIso = $sub->expires_at->toIso8601String();
+                $sigDevice = $deviceId ?: (string)$sub->device_id;
                 return response()->json([
                     "success" => true,
                     "paid" => true,
                     "status" => "active",
-                    "expires_at" => $sub->expires_at->toIso8601String(),
+                    "expires_at" => $expIso,
+                    "reference" => $sub->reference,
+                    "license_sig" => !empty($sigDevice) ? $this->signLicense($sigDevice, $expIso, $sub->reference) : null,
                 ]);
             }
 
@@ -360,7 +401,11 @@ class SubscriptionController extends Controller
 
                     $verified = $this->checkFlutterwaveV4Status($sub, $flwTxId);
 
-                    // Harmonize hosted/pay (FLWPUBK) redirect confirmation when server-side FLWSECK is not configured
+                    // Only permit FLWPUBK redirect harmonization when server-side FLWSECK is NOT configured.
+                    // When FLWSECK IS configured, strictly require server-to-server verification or webhook.
+                    $configuredSecretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
+                    $hasServerSecretKey = str_starts_with(strtoupper($configuredSecretKey), 'FLWSECK');
+
                     if (!$verified && (!empty($flwStatus) || !empty($flwRespRaw) || !empty($flwTxId))) {
                         $isCancelledOrFailed = in_array($flwStatus, ['cancelled', 'canceled', 'failed']);
                         $respConfirmed = false;
@@ -398,43 +443,84 @@ class SubscriptionController extends Controller
                         }
 
                         if ($respConfirmed) {
-                            $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
-                            $sub->update([
-                                'status' => 'active',
-                                'starts_at' => now(),
-                                'expires_at' => now()->addDays($days),
-                                'checkout_request_id' => $flwTxId ?: $sub->checkout_request_id,
-                                'metadata' => array_merge($sub->metadata ?? [], [
-                                    'flw_redirect_confirmed' => true,
-                                    'flw_transaction_id' => $flwTxId,
-                                    'flw_status' => $flwStatus ?: 'successful',
-                                    'flw_resp' => $parsedResp,
-                                ]),
-                            ]);
-                            $verified = true;
-                            Log::info("Flutterwave subscription harmonized via app redirect for ref: {$sub->reference} (flwTxId: {$flwTxId})");
+                            // Anti-tampering validation
+                            $deviceMatches = !empty($deviceId) && !empty($sub->device_id) && $sub->device_id === $deviceId;
+                            $withinWindow = $sub->created_at && $sub->created_at->greaterThanOrEqualTo(now()->subMinutes(30));
+                            $validTxIdFormat = !empty($flwTxId) && (bool)preg_match('/^(FLW[A-Z0-9_-]{6,64}|\d{6,20})$/i', $flwTxId);
+
+                            if ($hasServerSecretKey || !$deviceMatches || !$withinWindow || !$validTxIdFormat) {
+                                try {
+                                    $reason = $hasServerSecretKey
+                                        ? 'FLWSECK configured — client redirect bypass rejected'
+                                        : (!$deviceMatches ? 'device_id mismatch' : (!$withinWindow ? 'stale pending transaction (>30m)' : 'invalid flwTxId format'));
+                                    SecurityEvent::create([
+                                        'ip_address' => $request->ip(),
+                                        'attack_type' => 'payment_tampering',
+                                        'severity' => 'critical',
+                                        'method' => $request->method(),
+                                        'uri' => $request->path(),
+                                        'target_interest' => 'Payment Bypass / Forged Flutterwave Redirect',
+                                        'payload_snippet' => mb_substr("ref={$sub->reference} txId={$flwTxId} status={$flwStatus} reason={$reason}", 0, 500),
+                                        'user_agent' => mb_substr((string)$request->userAgent(), 0, 255),
+                                        'action_taken' => 'blocked',
+                                    ]);
+                                } catch (Throwable) {}
+
+                                Log::warning("Rejected unverified Flutterwave redirect confirmation for ref {$sub->reference}", [
+                                    'ip' => $request->ip(),
+                                    'has_secret' => $hasServerSecretKey,
+                                    'device_matches' => $deviceMatches,
+                                    'within_window' => $withinWindow,
+                                    'valid_tx_id' => $validTxIdFormat,
+                                    'flw_tx_id' => $flwTxId,
+                                ]);
+                            } else {
+                                $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
+                                $sub->update([
+                                    'status' => 'active',
+                                    'starts_at' => now(),
+                                    'expires_at' => now()->addDays($days),
+                                    'checkout_request_id' => $flwTxId ?: $sub->checkout_request_id,
+                                    'metadata' => array_merge($sub->metadata ?? [], [
+                                        'flw_redirect_confirmed' => true,
+                                        'flw_transaction_id' => $flwTxId,
+                                        'flw_status' => $flwStatus ?: 'successful',
+                                        'flw_resp' => $parsedResp,
+                                    ]),
+                                ]);
+                                $verified = true;
+                                Log::info("Flutterwave subscription harmonized via app redirect for ref: {$sub->reference} (flwTxId: {$flwTxId})");
+                            }
                         }
                     }
                 }
 
                 if ($verified) {
                     $fresh = $sub->fresh();
+                    $expIso = $fresh->expires_at ? $fresh->expires_at->toIso8601String() : null;
+                    $sigDevice = $deviceId ?: (string)$fresh->device_id;
                     return response()->json([
                         "success" => true,
                         "paid" => true,
                         "status" => "active",
-                        "expires_at" => $fresh->expires_at ? $fresh->expires_at->toIso8601String() : null,
+                        "expires_at" => $expIso,
+                        "reference" => $fresh->reference,
+                        "license_sig" => ($expIso && !empty($sigDevice)) ? $this->signLicense($sigDevice, $expIso, $fresh->reference) : null,
                     ]);
                 }
 
                 // Refresh in case webhook completed concurrently during verification
                 $fresh = $sub->fresh();
                 if ($fresh && $fresh->status === "active" && $fresh->expires_at && $fresh->expires_at->isFuture()) {
+                    $expIso = $fresh->expires_at->toIso8601String();
+                    $sigDevice = $deviceId ?: (string)$fresh->device_id;
                     return response()->json([
                         "success" => true,
                         "paid" => true,
                         "status" => "active",
-                        "expires_at" => $fresh->expires_at->toIso8601String(),
+                        "expires_at" => $expIso,
+                        "reference" => $fresh->reference,
+                        "license_sig" => !empty($sigDevice) ? $this->signLicense($sigDevice, $expIso, $fresh->reference) : null,
                     ]);
                 }
                 if ($fresh && $fresh->status === "failed") {
@@ -456,14 +542,17 @@ class SubscriptionController extends Controller
         }
 
         // ONLY if no specific transaction reference was requested, check general active device status
-        if (empty($reference) && empty($checkoutRequestId)) {
-            $active = Subscription::getActiveFor($deviceId, $username);
+        if (empty($reference) && empty($checkoutRequestId) && !empty($deviceId)) {
+            $active = Subscription::getActiveForDevice($deviceId);
             if ($active) {
+                $expIso = $active->expires_at->toIso8601String();
                 return response()->json([
                     "success" => true,
                     "paid" => true,
                     "status" => "active",
-                    "expires_at" => $active->expires_at->toIso8601String(),
+                    "expires_at" => $expIso,
+                    "reference" => $active->reference,
+                    "license_sig" => $this->signLicense($deviceId, $expIso, $active->reference),
                 ]);
             }
         }
@@ -759,10 +848,10 @@ class SubscriptionController extends Controller
      */
     private function triggerMpesaStkPush(Subscription $sub, string $phone, int $amount, string $username): array
     {
-        $shortcode = (string)AppSetting::get("mpesa_shortcode", "174379");
-        $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", "bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919"));
-        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
-        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
+        $shortcode = (string)AppSetting::get("mpesa_shortcode", env("MPESA_SHORTCODE", "174379"));
+        $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", ""));
+        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", ""));
+        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", ""));
         $isLive = (bool)AppSetting::get("mpesa_live", false);
 
         $baseUrl = $isLive ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
@@ -849,15 +938,15 @@ class SubscriptionController extends Controller
             return false;
         }
 
-        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", "9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD"));
-        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", "GdtbnHA4Wl7uzyB4bNNlDPMP1B2fmSv3AvynXqvmIkoXexMQn3azKN3SVnczPSS8"));
+        $consumerKey = (string)AppSetting::get("mpesa_consumer_key", env("MPESA_CONSUMER_KEY", ""));
+        $consumerSecret = (string)AppSetting::get("mpesa_consumer_secret", env("MPESA_CONSUMER_SECRET", ""));
         if (empty($consumerKey) || empty($consumerSecret)) {
             return false;
         }
 
         try {
-            $shortcode = (string)AppSetting::get("mpesa_shortcode", "174379");
-            $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", "bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919"));
+            $shortcode = (string)AppSetting::get("mpesa_shortcode", env("MPESA_SHORTCODE", "174379"));
+            $passkey = (string)AppSetting::get("mpesa_passkey", env("MPESA_PASSKEY", ""));
             $isLive = (bool)AppSetting::get("mpesa_live", false);
             $baseUrl = $isLive ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke";
             $timestamp = now("Africa/Nairobi")->format("YmdHis");
@@ -1004,7 +1093,7 @@ class SubscriptionController extends Controller
         // PayHero Credentials
         $basicToken = (string)AppSetting::get(
             "payhero_basic_token",
-            env("PAYHERO_BASIC_AUTH_TOKEN", "Basic VVBnb2JROUxKSHA1YllNZjZYdXA6elRYczY2N0ZiZmhaRWdjWlR2MmZPNlRqRzdQR0dTUXNaTHczYWRZYQ==")
+            env("PAYHERO_BASIC_AUTH_TOKEN", "")
         );
         $rawChannel = AppSetting::get("payhero_channel_id", env("PAYHERO_CHANNEL_ID", "14226"));
         $channelId = (int)$rawChannel;
@@ -1086,9 +1175,6 @@ class SubscriptionController extends Controller
      */
     private function resolveFlutterwaveAuth(): array
     {
-        $defaultClientId = '41b13e0a-1bc2-42a6-a991-47cfc2e28ab3';
-        $defaultClientSecret = 'zWMMoEwv6Jk89Itc2GDC3gpSBjdn6eO3FXREbVqhxz0akkB65yK8LTiCtLkedrT5mDcn3d8Nkt9OAaL5EyjnAS';
-
         $clientId = trim((string)AppSetting::get('flutterwave_client_id', env('FLUTTERWAVE_CLIENT_ID', '')));
         $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
         $publicKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
@@ -1101,14 +1187,9 @@ class SubscriptionController extends Controller
             $clientSecret = $secretKey;
         }
 
-        if (empty($clientId)) {
-            $clientId = $defaultClientId;
-        }
-        if (empty($clientSecret)) {
-            $clientSecret = $defaultClientSecret;
-        }
-
-        $token = $this->getFlutterwaveV4AccessToken($clientId, $clientSecret);
+        $token = (!empty($clientId) && !empty($clientSecret))
+            ? $this->getFlutterwaveV4AccessToken($clientId, $clientSecret)
+            : null;
         if ($token) {
             return [
                 'version' => 'v4',
@@ -1127,10 +1208,9 @@ class SubscriptionController extends Controller
      */
     private function getFlutterwaveV4EncryptionKey(): string
     {
-        $defaultEncKey = '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=';
         $encKey = trim((string)AppSetting::get('flutterwave_encryption_key', env('FLUTTERWAVE_ENCRYPTION_KEY', '')));
         if (empty($encKey) || str_starts_with($encKey, 'FLWSECK_TEST')) {
-            return $defaultEncKey;
+            return '';
         }
         return $encKey;
     }

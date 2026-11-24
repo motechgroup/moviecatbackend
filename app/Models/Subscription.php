@@ -68,6 +68,18 @@ class Subscription extends Model
             ->exists();
     }
 
+    public static function getActiveForDevice(?string $deviceId): ?static
+    {
+        if (blank($deviceId)) {
+            return null;
+        }
+
+        return static::active()
+            ->where("device_id", $deviceId)
+            ->latest("expires_at")
+            ->first();
+    }
+
     public static function getActiveFor(?string $deviceId, ?string $username): ?static
     {
         if (blank($deviceId) && blank($username)) {
