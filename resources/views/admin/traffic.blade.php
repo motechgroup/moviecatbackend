@@ -118,8 +118,10 @@
             @php
                 $topCountry = $countries->first();
             @endphp
-            <div class="text-2xl sm:text-3xl font-black text-purple-300 mt-2 tracking-tight truncate flex items-center gap-2">
-                <span>{{ $topCountry->flag ?? '🌐' }}</span>
+            <div class="text-2xl sm:text-3xl font-black text-purple-300 mt-2 tracking-tight truncate flex items-center gap-2.5">
+                @if($topCountry && !empty($topCountry->country_code) && strlen($topCountry->country_code) === 2 && strtoupper($topCountry->country_code) !== 'XX')
+                    <img src="https://flagcdn.com/w40/{{ strtolower($topCountry->country_code) }}.png" alt="{{ $topCountry->country }}" class="w-7 h-5 rounded object-cover shadow shrink-0" onerror="this.style.display='none'">
+                @endif
                 <span class="truncate">{{ $topCountry->country ?? 'Global' }}</span>
             </div>
             <div class="space-y-1 mt-3 pt-3 border-t border-white/5 text-[11px]">
@@ -200,16 +202,19 @@
             box-shadow: 0 0 18px rgba(20, 184, 166, 0.75);
         }
         .ga-country-label {
-            margin-top: 4px;
+            margin-top: 5px;
             white-space: nowrap;
-            padding: 2px 6px;
-            border-radius: 6px;
-            background: rgba(10, 13, 22, 0.92);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 8px;
+            border-radius: 8px;
+            background: rgba(10, 13, 22, 0.94);
             border: 1px solid rgba(255, 255, 255, 0.22);
             color: #ffffff;
-            font-size: 10px;
+            font-size: 11px;
             font-weight: 800;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.65);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
         }
         .ga-device-wrapper {
             position: relative;
@@ -285,103 +290,101 @@
         }
     </style>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- Left 8 Columns: Interactive World Map with Country & Zoomed Device Dots -->
-        <div class="lg:col-span-8 p-5 sm:p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl flex flex-col justify-between space-y-4">
-            <!-- Map Top Control Bar -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                            <span>🗺️ Interactive Global Audience Map</span>
-                        </h3>
-                        <span id="map-zoom-mode-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30 font-mono">
-                            🌍 Country Cluster View (Zoom 2x)
-                        </span>
-                    </div>
-                    <p class="text-xs text-slate-400 mt-0.5">
-                        Click a country dot or zoom in (<span class="text-teal-300 font-semibold">Zoom &ge; 5</span>) to inspect individual user devices and cities.
-                    </p>
+    <!-- STANDALONE MAP SECTION (Clean Controls Outside Map + Spacious Full-Width Map Canvas) -->
+    <div class="space-y-4 pt-2">
+        <!-- External Map Header & Filter Toolbar (Outside Map Card) -->
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 px-1">
+            <div class="space-y-1">
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <h2 class="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
+                        <span>🗺️ Interactive Global Audience Map</span>
+                    </h2>
+                    <span id="map-zoom-mode-badge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-teal-500/20 text-teal-300 border border-teal-500/30 font-mono">
+                        Global Overview (Zoom 2x)
+                    </span>
                 </div>
-
-                <!-- Map Quick Action Buttons -->
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <button type="button" onclick="setMapFilter('all')" id="btn-filter-all" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 transition-all">
-                        All ({{ number_format($stats['totalDevices']) }})
-                    </button>
-                    <button type="button" onclick="setMapFilter('online')" id="btn-filter-online" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-1">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                        <span>Online ({{ $stats['onlineNowDevices'] ?? 0 }})</span>
-                    </button>
-                    <button type="button" onclick="setMapFilter('android')" id="btn-filter-android" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
-                        Android
-                    </button>
-                    <button type="button" onclick="setMapFilter('ios')" id="btn-filter-ios" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
-                        iOS
-                    </button>
-                    <button type="button" onclick="toggleMapTheme()" id="btn-map-theme" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-amber-300 hover:bg-white/10 border border-white/10 transition-all" title="Switch Map Style (Dark / Voyager)">
-                        🗺️ Voyager
-                    </button>
-                    <button type="button" onclick="resetWorldView()" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white/5 text-cyan-300 hover:bg-white/10 border border-white/10 transition-all" title="Reset to World View">
-                        🌐 World
-                    </button>
-                </div>
+                <p class="text-xs text-slate-400">
+                    Click any country hub or zoom in (<span class="text-teal-300 font-semibold">Zoom &ge; 5</span>) to inspect individual user devices and cities.
+                </p>
             </div>
 
-            <!-- Map Canvas Container -->
-            <div class="relative rounded-2xl overflow-hidden border border-white/10 shadow-inner" style="height: 480px; position: relative;">
-                <div id="ga-world-map"></div>
-
-                <!-- Floating Google Analytics-Style Realtime Overlay (Top-Left) -->
-                <div class="ga-map-overlay-top">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Realtime Active</span>
-                        <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-400">
-                            <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block;"></span>
-                            LIVE
-                        </span>
-                    </div>
-                    <div class="flex items-baseline gap-2 mt-1">
-                        <span class="text-2xl font-black text-white font-mono">{{ number_format($stats['onlineNowDevices'] ?? 0) }}</span>
-                        <span class="text-[11px] text-slate-400">online now</span>
-                    </div>
-                    <div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[11px]">
-                        <span class="text-slate-400">Active (24h):</span>
-                        <span class="font-bold text-cyan-300 font-mono">{{ number_format($stats['activeTodayDevices'] ?? 0) }} users</span>
-                    </div>
-                </div>
-
-                <!-- Floating Zoom & Layer Legend (Bottom-Left) -->
-                <div class="ga-map-overlay-bottom">
-                    <div class="flex items-center gap-1.5">
-                        <span style="width:10px;height:10px;border-radius:999px;background:#14b8a6;display:inline-block;box-shadow:0 0 8px #14b8a6;"></span>
-                        <span>Country Hub ({{ $countries->count() }})</span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span style="width:10px;height:10px;border-radius:999px;background:#10b981;display:inline-block;box-shadow:0 0 8px #10b981;"></span>
-                        <span>Online Device</span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span style="width:10px;height:10px;border-radius:999px;background:#38bdf8;display:inline-block;box-shadow:0 0 8px #38bdf8;"></span>
-                        <span>Active 24h</span>
-                    </div>
-                    <div class="flex items-center gap-1.5">
-                        <span style="width:10px;height:10px;border-radius:999px;background:#f59e0b;display:inline-block;box-shadow:0 0 8px #f59e0b;"></span>
-                        <span>Registered Device ({{ count($mapDevices ?? []) }})</span>
-                    </div>
-                </div>
+            <!-- Filter & View Controls (Cleanly Outside the Map) -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" onclick="setMapFilter('all')" id="btn-filter-all" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 transition-all">
+                    All ({{ number_format($stats['totalDevices']) }})
+                </button>
+                <button type="button" onclick="setMapFilter('online')" id="btn-filter-online" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>Online ({{ $stats['onlineNowDevices'] ?? 0 }})</span>
+                </button>
+                <button type="button" onclick="setMapFilter('android')" id="btn-filter-android" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
+                    Android
+                </button>
+                <button type="button" onclick="setMapFilter('ios')" id="btn-filter-ios" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10 transition-all">
+                    iOS
+                </button>
+                <span class="hidden sm:inline-block w-px h-5 bg-white/10 mx-1"></span>
+                <button type="button" onclick="toggleMapTheme()" id="btn-map-theme" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-amber-300 hover:bg-white/10 border border-white/10 transition-all" title="Switch Map Style (Dark / Voyager)">
+                    🗺️ Voyager
+                </button>
+                <button type="button" onclick="resetWorldView()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-cyan-300 hover:bg-white/10 border border-white/10 transition-all" title="Reset to World View">
+                    🌐 World
+                </button>
             </div>
         </div>
 
-        <!-- Right 4 Columns: Google Analytics Geo Inspector & Interactive Drilldown -->
-        <div class="lg:col-span-4 p-5 sm:p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl flex flex-col justify-between space-y-4">
+        <!-- Dedicated Full-Width Unobstructed Map Canvas -->
+        <div class="relative rounded-3xl overflow-hidden border border-teal-500/25 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)] bg-[#080B11]" style="height: 540px;">
+            <div id="ga-world-map"></div>
+        </div>
+
+        <!-- External Realtime Status & Map Legend Bar (Below Map, Never Blocking Markers) -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white/[0.025] border border-white/10 text-xs">
+            <div class="flex items-center gap-4 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span class="text-slate-400 font-semibold">Realtime Online:</span>
+                    <span class="font-black text-white font-mono">{{ number_format($stats['onlineNowDevices'] ?? 0) }}</span>
+                </div>
+                <span class="text-white/15">|</span>
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-400 font-semibold">Active (24h):</span>
+                    <span class="font-bold text-cyan-300 font-mono">{{ number_format($stats['activeTodayDevices'] ?? 0) }} users</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4 flex-wrap text-[11px] text-slate-300">
+                <div class="flex items-center gap-1.5">
+                    <span style="width:9px;height:9px;border-radius:999px;background:#14b8a6;display:inline-block;box-shadow:0 0 8px #14b8a6;"></span>
+                    <span>Country Hub ({{ $countries->count() }})</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span style="width:9px;height:9px;border-radius:999px;background:#10b981;display:inline-block;box-shadow:0 0 8px #10b981;"></span>
+                    <span>Online</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span style="width:9px;height:9px;border-radius:999px;background:#38bdf8;display:inline-block;box-shadow:0 0 8px #38bdf8;"></span>
+                    <span>Active 24h</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span style="width:9px;height:9px;border-radius:999px;background:#f59e0b;display:inline-block;box-shadow:0 0 8px #f59e0b;"></span>
+                    <span>Registered ({{ count($mapDevices ?? []) }})</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GEO DRILL-DOWN INSPECTOR & COUNTRY BREAKDOWN (Separate Spacious Section Below Map) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left 5 Columns: Selected Country / Device Inspector -->
+        <div class="lg:col-span-5 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl flex flex-col justify-between space-y-5">
             <div class="space-y-4">
                 <div class="flex items-center justify-between border-b border-white/10 pb-3">
                     <div>
                         <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
                             <span>🎯 Geo Drill-Down Inspector</span>
                         </h3>
-                        <p class="text-[11px] text-slate-400">Click any map dot or country below to zoom & inspect</p>
+                        <p class="text-[11px] text-slate-400">Click any map dot or country to zoom & inspect</p>
                     </div>
                     <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">GA4 View</span>
                 </div>
@@ -389,28 +392,34 @@
                 <!-- Dynamic Selected Country / Device Card -->
                 <div id="geo-inspector-card" class="p-4 rounded-2xl bg-gradient-to-br from-teal-500/10 via-cyan-500/5 to-transparent border border-teal-500/30 space-y-3">
                     <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-2.5">
-                            <span id="insp-flag" class="text-3xl">{{ $topCountry->flag ?? '🌍' }}</span>
+                        <div class="flex items-center gap-3">
+                            <span id="insp-flag" class="inline-flex items-center justify-center shrink-0">
+                                @if($topCountry && !empty($topCountry->country_code) && strlen($topCountry->country_code) === 2 && strtoupper($topCountry->country_code) !== 'XX')
+                                    <img src="https://flagcdn.com/w40/{{ strtolower($topCountry->country_code) }}.png" alt="{{ $topCountry->country }}" class="w-8 h-6 rounded object-cover shadow" onerror="this.style.display='none'">
+                                @else
+                                    <span class="text-2xl">🌍</span>
+                                @endif
+                            </span>
                             <div>
                                 <div id="insp-title" class="text-sm font-black text-white">{{ $topCountry->country ?? 'Global Audience' }}</div>
-                                <div id="insp-subtitle" class="text-[11px] text-teal-300 font-mono">Primary Regional Hub ({{ $topCountry->country_code ?? 'ALL' }})</div>
+                                <div id="insp-subtitle" class="text-[11px] text-teal-300 font-mono">Primary Regional Hub</div>
                             </div>
                         </div>
-                        <span id="insp-badge" class="px-2 py-0.5 rounded-lg text-xs font-bold font-mono bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                        <span id="insp-badge" class="px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono bg-teal-500/20 text-teal-300 border border-teal-500/30">
                             {{ $topCountry->share_pct ?? 100 }}%
                         </span>
                     </div>
 
                     <div id="insp-metrics" class="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center">
-                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                        <div class="p-2.5 rounded-xl bg-white/[0.03]">
                             <span class="text-[10px] text-slate-400 block">Devices</span>
                             <span id="insp-devices" class="text-xs font-black text-white font-mono">{{ number_format($topCountry->device_count ?? $stats['totalDevices']) }}</span>
                         </div>
-                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                        <div class="p-2.5 rounded-xl bg-white/[0.03]">
                             <span class="text-[10px] text-slate-400 block">Active 24h</span>
                             <span id="insp-active" class="text-xs font-black text-emerald-400 font-mono">{{ number_format($topCountry->active_today ?? ($stats['activeTodayDevices'] ?? 0)) }}</span>
                         </div>
-                        <div class="p-2 rounded-xl bg-white/[0.03]">
+                        <div class="p-2.5 rounded-xl bg-white/[0.03]">
                             <span class="text-[10px] text-slate-400 block">Watch Time</span>
                             <span id="insp-watch" class="text-xs font-black text-purple-300 font-mono">{{ $topCountry->formatted_watch_time ?? $stats['totalWatchTime'] }}</span>
                         </div>
@@ -418,43 +427,10 @@
 
                     <div id="insp-action-row" class="pt-1 flex items-center justify-between gap-2">
                         @if($topCountry)
-                            <button type="button" onclick="focusCountryOnMap('{{ $topCountry->country_code }}')" class="w-full py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                            <button type="button" onclick="focusCountryOnMap('{{ $topCountry->country_code }}'); document.getElementById('ga-world-map').scrollIntoView({ behavior: 'smooth', block: 'center' });" class="w-full py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
                                 <span>🔍 Zoom into {{ $topCountry->country }} Devices</span>
                             </button>
                         @endif
-                    </div>
-                </div>
-
-                <!-- Interactive Country List (Click to Fly/Zoom on Map) -->
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
-                        <span>Country / Territory</span>
-                        <span>Users (% Share)</span>
-                    </div>
-
-                    <div class="space-y-1.5 max-h-[235px] overflow-y-auto pr-1">
-                        @forelse($countries as $c)
-                            <button type="button"
-                                    onclick="focusCountryOnMap('{{ $c->country_code }}')"
-                                    class="w-full text-left p-2.5 rounded-xl bg-white/[0.02] hover:bg-teal-500/10 border border-white/5 hover:border-teal-500/30 transition-all group">
-                                <div class="flex items-center justify-between text-xs">
-                                    <div class="flex items-center gap-2 min-w-0">
-                                        <span class="text-lg">{{ $c->flag }}</span>
-                                        <span class="font-bold text-white group-hover:text-teal-300 truncate">{{ $c->country }}</span>
-                                        <span class="text-[10px] font-mono text-slate-500">({{ $c->country_code }})</span>
-                                    </div>
-                                    <div class="flex items-center gap-2 shrink-0 font-mono">
-                                        <span class="font-bold text-white">{{ number_format($c->device_count) }}</span>
-                                        <span class="text-[10px] text-teal-400 w-11 text-right">{{ $c->share_pct }}%</span>
-                                    </div>
-                                </div>
-                                <div class="w-full bg-white/5 rounded-full h-1 mt-1.5 overflow-hidden">
-                                    <div class="bg-gradient-to-r from-teal-500 to-cyan-400 h-full rounded-full" style="width: {{ max(3, $c->share_pct) }}%"></div>
-                                </div>
-                            </button>
-                        @empty
-                            <div class="py-6 text-center text-xs text-slate-500">No country data available yet.</div>
-                        @endforelse
                     </div>
                 </div>
             </div>
@@ -474,6 +450,43 @@
                     <div class="bg-emerald-500 h-full" style="width: {{ $andPct }}%"></div>
                     <div class="bg-sky-400 h-full" style="width: {{ $iosPct }}%"></div>
                 </div>
+            </div>
+        </div>
+
+        <!-- Right 7 Columns: Interactive Country List -->
+        <div class="lg:col-span-7 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-white">🌍 Audience by Country</h3>
+                    <p class="text-[11px] text-slate-400">Select any territory to fly directly to its cluster on the map</p>
+                </div>
+                <span class="text-[11px] font-mono text-teal-300 font-bold">{{ $countries->count() }} Territories</span>
+            </div>
+
+            <div class="space-y-2 max-h-[280px] overflow-y-auto pr-1">
+                @forelse($countries as $c)
+                    <button type="button"
+                            onclick="focusCountryOnMap('{{ $c->country_code }}'); document.getElementById('ga-world-map').scrollIntoView({ behavior: 'smooth', block: 'center' });"
+                            class="w-full text-left p-3 rounded-2xl bg-white/[0.025] hover:bg-teal-500/10 border border-white/5 hover:border-teal-500/30 transition-all group">
+                        <div class="flex items-center justify-between text-xs">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                @if(!empty($c->country_code) && strlen($c->country_code) === 2 && strtoupper($c->country_code) !== 'XX')
+                                    <img src="https://flagcdn.com/w40/{{ strtolower($c->country_code) }}.png" alt="{{ $c->country }}" class="w-5 h-3.5 rounded-sm object-cover shadow shrink-0" onerror="this.style.display='none'">
+                                @endif
+                                <span class="font-bold text-white group-hover:text-teal-300 truncate">{{ $c->country }}</span>
+                            </div>
+                            <div class="flex items-center gap-3 shrink-0 font-mono">
+                                <span class="font-bold text-white">{{ number_format($c->device_count) }} devices</span>
+                                <span class="text-[11px] text-teal-400 w-12 text-right font-bold">{{ $c->share_pct }}%</span>
+                            </div>
+                        </div>
+                        <div class="w-full bg-white/5 rounded-full h-1.5 mt-2 overflow-hidden">
+                            <div class="bg-gradient-to-r from-teal-500 to-cyan-400 h-full rounded-full" style="width: {{ max(3, $c->share_pct) }}%"></div>
+                        </div>
+                    </button>
+                @empty
+                    <div class="py-8 text-center text-xs text-slate-500">No country data available yet.</div>
+                @endforelse
             </div>
         </div>
     </div>
@@ -530,10 +543,11 @@
                      class="cursor-pointer p-4 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-teal-500/40 hover:bg-white/[0.05] transition-all space-y-3 group">
                     <div class="flex items-center justify-between">
                         <div class="flex items-center gap-2.5">
-                            <span class="text-3xl group-hover:scale-110 transition-transform">{{ $c->flag }}</span>
+                            @if(!empty($c->country_code) && strlen($c->country_code) === 2 && strtoupper($c->country_code) !== 'XX')
+                                <img src="https://flagcdn.com/w40/{{ strtolower($c->country_code) }}.png" alt="{{ $c->country }}" class="w-7 h-5 rounded object-cover shadow group-hover:scale-110 transition-transform shrink-0" onerror="this.style.display='none'">
+                            @endif
                             <div>
                                 <div class="text-sm font-bold text-white group-hover:text-teal-300 transition-colors">{{ $c->country }}</div>
-                                <span class="text-[10px] font-mono text-slate-400 uppercase">{{ $c->country_code }}</span>
                             </div>
                         </div>
                         <span class="px-2 py-1 rounded-lg text-xs font-bold font-mono bg-teal-500/15 text-teal-300 border border-teal-500/30">
@@ -597,10 +611,12 @@
                             <span class="w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center {{ $idx === 0 ? 'bg-amber-400/20 text-amber-300' : 'bg-white/5 text-slate-400' }}">
                                 #{{ $idx + 1 }}
                             </span>
-                            <span class="text-xl">{{ $city->flag }}</span>
+                            @if(!empty($city->country_code) && strlen($city->country_code) === 2 && strtoupper($city->country_code) !== 'XX')
+                                <img src="https://flagcdn.com/w40/{{ strtolower($city->country_code) }}.png" alt="{{ $city->country }}" class="w-5 h-3.5 rounded-sm object-cover shadow shrink-0" onerror="this.style.display='none'">
+                            @endif
                             <div>
                                 <div class="text-xs font-bold text-white">{{ $city->city }}</div>
-                                <div class="text-[10px] text-slate-400 font-mono">{{ $city->country }} ({{ $city->country_code }})</div>
+                                <div class="text-[10px] text-slate-400 font-mono">{{ $city->country }}</div>
                             </div>
                         </div>
                         <div class="text-right">
@@ -859,17 +875,25 @@ document.addEventListener('DOMContentLoaded', function () {
     const countryLayerGroup = L.layerGroup().addTo(map);
     const deviceLayerGroup = L.layerGroup().addTo(map);
 
+    function renderFlagImg(code, w = 18, h = 13) {
+        const clean = String(code || '').trim().toLowerCase();
+        if (clean.length === 2 && clean !== 'xx') {
+            return `<img src="https://flagcdn.com/w40/${clean}.png" alt="${clean.toUpperCase()}" style="width:${w}px;height:${h}px;border-radius:3px;object-fit:cover;display:inline-block;vertical-align:middle;" onerror="this.style.display='none'">`;
+        }
+        return '';
+    }
+
     function updateInspectorWithCountry(c) {
         if (!c) return;
-        document.getElementById('insp-flag').textContent = c.flag || '🌍';
+        document.getElementById('insp-flag').innerHTML = renderFlagImg(c.country_code, 30, 22) || '<span class="text-2xl">🌍</span>';
         document.getElementById('insp-title').textContent = c.country || 'Unknown';
-        document.getElementById('insp-subtitle').textContent = `Country Hub (${c.country_code}) • ${c.online_now || 0} Online Now`;
+        document.getElementById('insp-subtitle').textContent = `Country Hub • ${c.online_now || 0} Online Now`;
         document.getElementById('insp-badge').textContent = `${c.share_pct}%`;
         document.getElementById('insp-devices').textContent = Number(c.device_count || 0).toLocaleString();
         document.getElementById('insp-active').textContent = Number(c.active_today || 0).toLocaleString();
         document.getElementById('insp-watch').textContent = c.formatted_watch_time || '0 min';
         document.getElementById('insp-action-row').innerHTML = `
-            <button type="button" onclick="focusCountryOnMap('${c.country_code}')" class="flex-1 py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all">
+            <button type="button" onclick="focusCountryOnMap('${c.country_code}'); document.getElementById('ga-world-map').scrollIntoView({ behavior: 'smooth', block: 'center' });" class="flex-1 py-2 px-3 rounded-xl bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 border border-teal-500/30 text-xs font-bold transition-all">
                 🔍 Zoom to ${c.country}
             </button>
             <a href="?country=${encodeURIComponent(c.country_code)}" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-bold transition-all">
@@ -880,9 +904,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function updateInspectorWithDevice(d) {
         if (!d) return;
-        document.getElementById('insp-flag').textContent = d.flag || '📱';
+        document.getElementById('insp-flag').innerHTML = renderFlagImg(d.country_code, 30, 22) || '<span class="text-2xl">📱</span>';
         document.getElementById('insp-title').textContent = d.username || 'User Device';
-        document.getElementById('insp-subtitle').textContent = `${d.city}, ${d.country} (${d.country_code}) • ${d.device_name}`;
+        document.getElementById('insp-subtitle').textContent = `${d.city}, ${d.country} • ${d.device_name}`;
         document.getElementById('insp-badge').textContent = d.is_online ? 'ONLINE' : d.platform;
         document.getElementById('insp-devices').textContent = d.platform + ' v' + d.app_version;
         document.getElementById('insp-active').textContent = d.last_active;
@@ -935,7 +959,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 : '';
 
             const labelHtml = zoom >= 5
-                ? `<span class="ga-device-tag">${d.flag} ${d.username} <span style="color:#2dd4bf;">(${d.country})</span></span>`
+                ? `<span class="ga-device-tag">${renderFlagImg(d.country_code, 14, 10)} ${d.username} <span style="color:#2dd4bf;">(${d.country})</span></span>`
                 : '';
 
             const deviceIconHtml = `
@@ -959,10 +983,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div style="padding:10px;min-width:225px;font-family:'Outfit',sans-serif;">
                     <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;margin-bottom:8px;">
                         <div style="display:flex;align-items:center;gap:8px;">
-                            <span style="font-size:22px;">${d.flag}</span>
+                            ${renderFlagImg(d.country_code, 22, 16)}
                             <div>
                                 <div style="font-size:13px;font-weight:800;color:#ffffff;">${d.username}</div>
-                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${d.city}, ${d.country} (${d.country_code})</div>
+                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${d.city}, ${d.country}</div>
                             </div>
                         </div>
                         <span style="padding:2px 6px;border-radius:6px;font-size:10px;font-weight:800;background:${d.is_online ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.1)'};color:${d.is_online ? '#34d399' : '#cbd5e1'};">
@@ -970,7 +994,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         </span>
                     </div>
                     <div style="display:grid;gap:4px;font-size:11px;font-family:monospace;color:#94a3b8;margin-bottom:10px;">
-                        <div style="display:flex;justify-content:space-between;"><span>Country:</span> <strong style="color:#ffffff;">${d.flag} ${d.country}</strong></div>
+                        <div style="display:flex;justify-content:space-between;"><span>Country:</span> <strong style="color:#ffffff;">${d.country}</strong></div>
                         <div style="display:flex;justify-content:space-between;"><span>Device:</span> <strong style="color:#ffffff;">${d.device_name}</strong></div>
                         <div style="display:flex;justify-content:space-between;"><span>OS / App:</span> <strong style="color:#34d399;">${d.os_version} • v${d.app_version}</strong></div>
                         <div style="display:flex;justify-content:space-between;"><span>Watch Time:</span> <strong style="color:#c084fc;">${d.watch_time}</strong></div>
@@ -1006,7 +1030,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         ${count}
                     </div>
                     <div class="ga-country-label">
-                        ${c.flag} ${c.country} (${c.country_code})
+                        ${renderFlagImg(c.country_code, 16, 12)} <span>${c.country}</span>
                     </div>
                 </div>
             `;
@@ -1025,10 +1049,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div style="padding:10px;min-width:220px;font-family:'Outfit',sans-serif;">
                     <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;margin-bottom:8px;">
                         <div style="display:flex;align-items:center;gap:8px;">
-                            <span style="font-size:24px;">${c.flag}</span>
+                            ${renderFlagImg(c.country_code, 26, 19)}
                             <div>
                                 <div style="font-size:13px;font-weight:800;color:#ffffff;">${c.country}</div>
-                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${c.country_code} • ${c.share_pct}% Global Share</div>
+                                <div style="font-size:11px;color:#2dd4bf;font-family:monospace;">${c.share_pct}% Global Share</div>
                             </div>
                         </div>
                     </div>
