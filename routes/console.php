@@ -11,3 +11,7 @@ Artisan::command('flutterwave:test', function () {
     return $this->call(\App\Console\Commands\TestFlutterwaveCommand::class);
 })->purpose('Test Flutterwave v4 live credentials and payment endpoints');
 
+Artisan::command('devices:fix-geo', function () {
+    return $this->call(\App\Console\Commands\FixDeviceGeoCommand::class);
+})->purpose('Re-geolocate existing devices from their stored real IP address');
+

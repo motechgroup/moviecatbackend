@@ -8,6 +8,8 @@ use App\Models\Device;
 use App\Models\Subscription;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Throwable;
 
 class DeviceController extends Controller
@@ -57,26 +59,53 @@ class DeviceController extends Controller
 
         $deviceId = $validated['device_id'];
         $username = $validated['username'] ?? null;
-        $ip = $request->ip();
+        $ip = $this->resolveClientIp($request);
 
-        // 1. Detect Country from Cloudflare header or payload
+        // 1. Authoritative Server-Side Geo Detection: Cloudflare header -> Real IP Geolocation -> Timezone -> Payload
         $cfCountry = strtoupper(trim((string)$request->header('CF-IPCountry')));
-        $passedCountryCode = strtoupper(trim((string)($validated['country_code'] ?? '')));
-        $countryCode = (strlen($cfCountry) === 2 && $cfCountry !== 'XX') ? $cfCountry : (strlen($passedCountryCode) === 2 ? $passedCountryCode : null);
+        $countryCode = (strlen($cfCountry) === 2 && $cfCountry !== 'XX') ? $cfCountry : null;
+        $countryName = $countryCode ? (self::$countryNames[$countryCode] ?? $countryCode) : null;
+        $city = $request->header('CF-IPCity') ?: null;
 
-        // Fallback: Infer from timezone if countryCode still null
-        if (!$countryCode && !empty($validated['timezone'])) {
-            $tz = $validated['timezone'];
-            if (str_contains($tz, 'America/')) $countryCode = 'US';
-            elseif (str_contains($tz, 'Europe/London')) $countryCode = 'GB';
-            elseif (str_contains($tz, 'Europe/Berlin') || str_contains($tz, 'Europe/Paris')) $countryCode = 'DE';
-            elseif (str_contains($tz, 'Africa/Nairobi')) $countryCode = 'KE';
-            elseif (str_contains($tz, 'Africa/Lagos')) $countryCode = 'NG';
-            elseif (str_contains($tz, 'Asia/Kolkata')) $countryCode = 'IN';
+        // 2. Real IP-to-Country lookup (cached 7 days per IP so Kenyan ISPs like Safaricom/Airtel/Faiba resolve accurately)
+        if (!$countryCode && $ip) {
+            $geo = self::lookupGeoByIp($ip);
+            if ($geo) {
+                $countryCode = $geo['country_code'] ?? null;
+                $countryName = $geo['country'] ?? ($countryCode ? (self::$countryNames[$countryCode] ?? $countryCode) : null);
+                $city = $geo['city'] ?? $city;
+            }
         }
 
-        $countryName = $validated['country'] ?? (self::$countryNames[$countryCode] ?? ($countryCode ? $countryCode : null));
-        $city = $validated['city'] ?? $request->header('CF-IPCity');
+        // 3. Fallback: Infer from device timezone (much more accurate than phone language en-US/en-GB)
+        if (!$countryCode && !empty($validated['timezone'])) {
+            $tz = $validated['timezone'];
+            if (str_contains($tz, 'Africa/Nairobi')) $countryCode = 'KE';
+            elseif (str_contains($tz, 'Africa/Kampala')) $countryCode = 'UG';
+            elseif (str_contains($tz, 'Africa/Dar_es_Salaam')) $countryCode = 'TZ';
+            elseif (str_contains($tz, 'Africa/Kigali')) $countryCode = 'RW';
+            elseif (str_contains($tz, 'Africa/Lagos')) $countryCode = 'NG';
+            elseif (str_contains($tz, 'Africa/Johannesburg')) $countryCode = 'ZA';
+            elseif (str_contains($tz, 'Africa/Accra')) $countryCode = 'GH';
+            elseif (str_contains($tz, 'Africa/Addis_Ababa')) $countryCode = 'ET';
+            elseif (str_contains($tz, 'Africa/Cairo')) $countryCode = 'EG';
+            elseif (str_contains($tz, 'Europe/London')) $countryCode = 'GB';
+            elseif (str_contains($tz, 'Europe/Berlin')) $countryCode = 'DE';
+            elseif (str_contains($tz, 'Europe/Paris')) $countryCode = 'FR';
+            elseif (str_contains($tz, 'Asia/Kolkata') || str_contains($tz, 'Asia/Calcutta')) $countryCode = 'IN';
+            elseif (str_contains($tz, 'America/')) $countryCode = 'US';
+        }
+
+        // 4. Last resort: passed country_code only if still unresolved
+        if (!$countryCode) {
+            $passedCountryCode = strtoupper(trim((string)($validated['country_code'] ?? '')));
+            if (strlen($passedCountryCode) === 2) {
+                $countryCode = $passedCountryCode;
+            }
+        }
+
+        $countryName = $countryName ?: ($validated['country'] ?? (self::$countryNames[$countryCode] ?? ($countryCode ?: null)));
+        $city = $city ?: ($validated['city'] ?? null);
 
         $registered = false;
         $deviceUsername = $username;
@@ -110,8 +139,8 @@ class DeviceController extends Controller
                     'os_version' => $validated['os_version'] ?? null,
                     'app_version' => $validated['app_version'] ?? '1.0.0',
                     'ip_address' => $ip,
-                    'country' => $countryName ?: 'United States',
-                    'country_code' => $countryCode ?: 'US',
+                    'country' => $countryName ?: 'Unknown',
+                    'country_code' => $countryCode ?: 'XX',
                     'city' => $city ?: null,
                     'last_active_at' => now(),
                     'sessions_count' => 1,
@@ -183,6 +212,7 @@ class DeviceController extends Controller
             ],
             'features' => [
                 'downloads' => $downloadsEnabled,
+                'resumeModal' => (bool)AppSetting::get('feature_resume_modal_enabled', true),
             ],
             'subscription' => [
                 'enabled' => $vaultSubEnabled,
@@ -191,5 +221,78 @@ class DeviceController extends Controller
                 'gateways' => $gateways,
             ],
         ]);
+    }
+
+    /**
+     * Extracts the true client IP address behind reverse proxies / Cloudflare / cPanel
+     */
+    private function resolveClientIp(Request $request): ?string
+    {
+        $candidates = [
+            $request->header('CF-Connecting-IP'),
+            $request->header('X-Real-IP'),
+            explode(',', (string)$request->header('X-Forwarded-For'))[0] ?? null,
+            $request->ip(),
+        ];
+
+        foreach ($candidates as $candidate) {
+            $clean = trim((string)$candidate);
+            if ($clean && filter_var($clean, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return $clean;
+            }
+        }
+
+        return $request->ip();
+    }
+
+    /**
+     * Resolves real country/city from an IP address with 7-day caching per IP
+     */
+    public static function lookupGeoByIp(string $ip): ?array
+    {
+        $ip = trim($ip);
+        if (!$ip || !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null;
+        }
+
+        $cacheKey = 'geo_ip_v1_' . md5($ip);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return !empty($cached['country_code']) ? $cached : null;
+        }
+
+        // Primary: ip-api.com (fast, accurate for Kenyan mobile ISPs: Safaricom, Airtel, Telkom, Faiba)
+        try {
+            $res = Http::timeout(4)->get("http://ip-api.com/json/{$ip}", [
+                'fields' => 'status,country,countryCode,city',
+            ]);
+            if ($res->successful() && $res->json('status') === 'success' && $res->json('countryCode')) {
+                $result = [
+                    'country_code' => strtoupper((string)$res->json('countryCode')),
+                    'country' => (string)$res->json('country'),
+                    'city' => (string)$res->json('city'),
+                ];
+                Cache::put($cacheKey, $result, now()->addDays(7));
+                return $result;
+            }
+        } catch (Throwable) {}
+
+        // Fallback: ipwho.is
+        try {
+            $res = Http::timeout(4)->get("https://ipwho.is/{$ip}");
+            if ($res->successful() && $res->json('success') === true && $res->json('country_code')) {
+                $result = [
+                    'country_code' => strtoupper((string)$res->json('country_code')),
+                    'country' => (string)$res->json('country'),
+                    'city' => (string)$res->json('city'),
+                ];
+                Cache::put($cacheKey, $result, now()->addDays(7));
+                return $result;
+            }
+        } catch (Throwable) {}
+
+        // Short negative cache (30 min) so failed lookups don't slow down heartbeats
+        Cache::put($cacheKey, [], now()->addMinutes(30));
+        return null;
     }
 }
