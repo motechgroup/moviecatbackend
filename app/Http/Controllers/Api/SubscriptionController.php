@@ -361,9 +361,11 @@ class SubscriptionController extends Controller
                     $verified = $this->checkFlutterwaveV4Status($sub, $flwTxId);
 
                     // Harmonize hosted/pay (FLWPUBK) redirect confirmation when server-side FLWSECK is not configured
-                    if (!$verified && (!empty($flwStatus) || !empty($flwRespRaw))) {
+                    if (!$verified && (!empty($flwStatus) || !empty($flwRespRaw) || !empty($flwTxId))) {
+                        $isCancelledOrFailed = in_array($flwStatus, ['cancelled', 'canceled', 'failed']);
                         $respConfirmed = false;
                         $parsedResp = null;
+
                         if (!empty($flwRespRaw)) {
                             $decoded = json_decode($flwRespRaw, true);
                             if (is_array($decoded)) {
@@ -376,14 +378,22 @@ class SubscriptionController extends Controller
                                 if ($rId && empty($flwTxId)) {
                                     $flwTxId = $rId;
                                 }
+                                if (in_array($rStatus, ['cancelled', 'canceled', 'failed'])) {
+                                    $isCancelledOrFailed = true;
+                                }
                                 $refMatches = empty($rRef) || strcasecmp($rRef, $sub->reference) === 0;
-                                if ($refMatches && (in_array($rStatus, ['successful', 'succeeded', 'completed', 'success']) || $rCode === '00')) {
+                                if (!$isCancelledOrFailed && $refMatches && (in_array($rStatus, ['successful', 'succeeded', 'completed', 'success']) || $rCode === '00')) {
                                     $respConfirmed = true;
                                 }
                             }
                         }
 
-                        if (!$respConfirmed && in_array($flwStatus, ['successful', 'succeeded', 'completed', 'success']) && !empty($flwTxId)) {
+                        // Flutterwave hosted/pay often redirects with ?flwref=...&txref=... (without status= or resp=)
+                        if (!$isCancelledOrFailed && !$respConfirmed && !empty($flwTxId)) {
+                            $respConfirmed = true;
+                        }
+
+                        if (!$isCancelledOrFailed && !$respConfirmed && in_array($flwStatus, ['successful', 'succeeded', 'completed', 'success'])) {
                             $respConfirmed = true;
                         }
 
@@ -397,12 +407,12 @@ class SubscriptionController extends Controller
                                 'metadata' => array_merge($sub->metadata ?? [], [
                                     'flw_redirect_confirmed' => true,
                                     'flw_transaction_id' => $flwTxId,
-                                    'flw_status' => $flwStatus,
+                                    'flw_status' => $flwStatus ?: 'successful',
                                     'flw_resp' => $parsedResp,
                                 ]),
                             ]);
                             $verified = true;
-                            Log::info("Flutterwave subscription harmonized via app redirect for ref: {$sub->reference}");
+                            Log::info("Flutterwave subscription harmonized via app redirect for ref: {$sub->reference} (flwTxId: {$flwTxId})");
                         }
                     }
                 }
