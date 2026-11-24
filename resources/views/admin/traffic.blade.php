@@ -148,6 +148,16 @@
             width: 100%;
             height: 100%;
         }
+        .map-fullscreen-active {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            z-index: 9999 !important;
+            border-radius: 0 !important;
+            border: none !important;
+            margin: 0 !important;
+        }
         .leaflet-container {
             font-family: 'Outfit', sans-serif !important;
             background: #080B11 !important;
@@ -330,12 +340,25 @@
                 <button type="button" onclick="resetWorldView()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/5 text-cyan-300 hover:bg-white/10 border border-white/10 transition-all" title="Reset to World View">
                     🌐 World
                 </button>
+                <button type="button" onclick="toggleMapFullscreen()" id="btn-map-fullscreen" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-500/15 text-teal-300 hover:bg-teal-500/25 border border-teal-500/35 transition-all flex items-center gap-1.5" title="Expand Map to Fullscreen (ESC to exit)">
+                    <span>⛶ Fullscreen</span>
+                </button>
             </div>
         </div>
 
         <!-- Dedicated Full-Width Unobstructed Map Canvas -->
-        <div class="relative rounded-3xl overflow-hidden border border-teal-500/25 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)] bg-[#080B11]" style="height: 540px;">
+        <div id="map-canvas-shell" class="relative rounded-3xl overflow-hidden border border-teal-500/25 shadow-[0_24px_60px_-15px_rgba(0,0,0,0.85)] bg-[#080B11]" style="height: 540px;">
             <div id="ga-world-map"></div>
+
+            <!-- Floating Exit Fullscreen Control (Visible Only in Fullscreen Mode) -->
+            <button type="button"
+                    id="btn-exit-fullscreen"
+                    onclick="exitMapFullscreen()"
+                    style="display: none; position: absolute; top: 16px; right: 16px; z-index: 1000;"
+                    class="px-4 py-2 rounded-xl bg-slate-950/90 hover:bg-slate-900 text-white border border-teal-500/40 shadow-2xl text-xs font-bold backdrop-blur-md flex items-center gap-2 transition-all">
+                <span>✕ Exit Fullscreen</span>
+                <kbd class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-teal-300 border border-white/15">ESC</kbd>
+            </button>
         </div>
 
         <!-- External Realtime Status & Map Legend Bar (Below Map, Never Blocking Markers) -->
@@ -867,6 +890,39 @@ document.addEventListener('DOMContentLoaded', function () {
             if (btn) btn.textContent = '🗺️ Voyager';
         }
     };
+
+    let isMapFullscreen = false;
+
+    window.exitMapFullscreen = function () {
+        if (!isMapFullscreen) return;
+        isMapFullscreen = false;
+        const shell = document.getElementById('map-canvas-shell');
+        const exitBtn = document.getElementById('btn-exit-fullscreen');
+        if (shell) shell.classList.remove('map-fullscreen-active');
+        if (exitBtn) exitBtn.style.display = 'none';
+        document.body.style.overflow = '';
+        setTimeout(() => map.invalidateSize(), 120);
+    };
+
+    window.toggleMapFullscreen = function () {
+        if (isMapFullscreen) {
+            window.exitMapFullscreen();
+            return;
+        }
+        isMapFullscreen = true;
+        const shell = document.getElementById('map-canvas-shell');
+        const exitBtn = document.getElementById('btn-exit-fullscreen');
+        if (shell) shell.classList.add('map-fullscreen-active');
+        if (exitBtn) exitBtn.style.display = 'inline-flex';
+        document.body.style.overflow = 'hidden';
+        setTimeout(() => map.invalidateSize(), 120);
+    };
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && isMapFullscreen) {
+            window.exitMapFullscreen();
+        }
+    });
 
     const countryLayerGroup = L.layerGroup().addTo(map);
     const deviceLayerGroup = L.layerGroup().addTo(map);
