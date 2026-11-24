@@ -1077,10 +1077,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? `<span class="ga-pin-pulse" style="background:rgba(16,185,129,0.55);"></span>`
                 : '';
 
-            const labelHtml = zoom >= 6
-                ? `<span class="ga-device-tag">${renderFlagImg(d.country_code, 14, 10)} ${d.username} <span style="color:#2dd4bf;">• ${d.city}</span></span>`
-                : '';
-
             const pinSvg = `
                 <svg width="${pinW}" height="${pinH}" viewBox="0 0 24 30" fill="none" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,0.75));display:block;">
                     <path d="M12 1C5.92 1 1 5.92 1 12c0 7.75 11 17 11 17s11-9.25 11-17C23 5.92 18.08 1 12 1z" fill="${pinColor}" stroke="${strokeColor}" stroke-width="1.6"/>
@@ -1092,7 +1088,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 <div class="ga-pin-wrapper" style="width:${pinW}px;height:${pinH}px;">
                     ${pulseHtml}
                     ${pinSvg}
-                    ${labelHtml}
                 </div>
             `;
 
