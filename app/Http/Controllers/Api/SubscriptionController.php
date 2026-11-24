@@ -576,6 +576,9 @@ class SubscriptionController extends Controller
             $status = strtolower($payload["data"]["status"] ?? $payload["status"] ?? "");
             $txRef = $payload["data"]["reference"] ?? $payload["data"]["tx_ref"] ?? $payload["reference"] ?? $payload["tx_ref"] ?? null;
             $chargeId = $payload["data"]["id"] ?? $payload["id"] ?? null;
+            $customerEmail = strtolower(trim((string)($payload["data"]["customer"]["email"] ?? "")));
+            $customerPhone = preg_replace('/\D/', '', (string)($payload["data"]["customer"]["phone_number"] ?? $payload["data"]["customer"]["phonenumber"] ?? ""));
+            $paidAmount = (float)($payload["data"]["amount"] ?? 0);
 
             $sub = null;
             if ($txRef) {
@@ -583,6 +586,31 @@ class SubscriptionController extends Controller
             }
             if (!$sub && $chargeId) {
                 $sub = Subscription::where("checkout_request_id", $chargeId)->first();
+            }
+            // Fallback for Flutterwave Dashboard Payment Links (which generate their own tx_ref)
+            if (!$sub && in_array($status, ["succeeded", "successful", "completed"])) {
+                $recentPending = Subscription::where("gateway", "flutterwave")
+                    ->where("status", "pending")
+                    ->where("created_at", ">=", now()->subHours(2))
+                    ->orderByDesc("id")
+                    ->get();
+
+                foreach ($recentPending as $candidate) {
+                    $expectedEmail = strtolower(Str::slug($candidate->username ?: 'moviecat')) . '@moviecat.app';
+                    $altEmail = strtolower(Str::slug($candidate->username ?: 'cinephile')) . '@moviecat.app';
+                    if ($customerEmail && ($customerEmail === $expectedEmail || $customerEmail === $altEmail)) {
+                        $sub = $candidate;
+                        break;
+                    }
+                    $candPhone = preg_replace('/\D/', '', (string)$candidate->phone);
+                    if ($customerPhone && $candPhone && substr($customerPhone, -9) === substr($candPhone, -9)) {
+                        $sub = $candidate;
+                        break;
+                    }
+                }
+                if (!$sub && $paidAmount > 0) {
+                    $sub = $recentPending->first(fn($c) => abs((float)$c->amount - $paidAmount) < 0.01 && $c->created_at->gte(now()->subMinutes(15)));
+                }
             }
 
             if ($sub && in_array($status, ["succeeded", "successful", "completed"])) {
@@ -1454,27 +1482,30 @@ class SubscriptionController extends Controller
             }
         }
 
-        // 2. Verify by transaction reference on Flutterwave API
-        try {
-            $verifyRes = Http::withToken($token)
-                ->withOptions($this->fastCurlOptions())
-                ->timeout(8)
-                ->get("https://api.flutterwave.com/v3/transactions/verify_by_reference", [
-                    'tx_ref' => $sub->reference,
-                ]);
+        // 2. Verify by transaction reference on Flutterwave v3 API (requires FLWSECK secret key)
+        $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
+        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+            try {
+                $verifyRes = Http::withToken($secretKey)
+                    ->withOptions($this->fastCurlOptions())
+                    ->timeout(8)
+                    ->get("https://api.flutterwave.com/v3/transactions/verify_by_reference", [
+                        'tx_ref' => $sub->reference,
+                    ]);
 
-            if ($verifyRes->successful() && strtolower((string)$verifyRes->json('data.status')) === 'successful') {
-                $days = $sub->period_days ?: 7;
-                $sub->update([
-                    'status' => 'active',
-                    'starts_at' => now(),
-                    'expires_at' => now()->addDays($days),
-                    'metadata' => array_merge($sub->metadata ?? [], ['flw_verified' => $verifyRes->json('data')]),
-                ]);
-                return true;
+                if ($verifyRes->successful() && strtolower((string)$verifyRes->json('data.status')) === 'successful') {
+                    $days = $sub->period_days ?: 7;
+                    $sub->update([
+                        'status' => 'active',
+                        'starts_at' => now(),
+                        'expires_at' => now()->addDays($days),
+                        'metadata' => array_merge($sub->metadata ?? [], ['flw_verified' => $verifyRes->json('data')]),
+                    ]);
+                    return true;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Flutterwave verify_by_reference check: ' . $e->getMessage());
             }
-        } catch (\Throwable $e) {
-            Log::warning('Flutterwave verify_by_reference check: ' . $e->getMessage());
         }
 
         return false;
