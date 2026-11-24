@@ -215,6 +215,17 @@
                         <span>Remote App Config</span>
                     </a>
 
+                    <!-- 7. Changelog & Release Tracking -->
+                    <a href="{{ route('admin.changelog.index') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/[0.04] transition-all {{ request()->routeIs('admin.changelog.*') ? 'nav-active' : '' }}">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-4 h-4 {{ request()->routeIs('admin.changelog.*') ? 'text-cyan-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+                            </svg>
+                            <span>Changelog & Updates</span>
+                        </div>
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-mono">v1.2</span>
+                    </a>
+
                     <div class="pt-5 pb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">External Links</div>
 
                     <!-- API Config Live Link -->

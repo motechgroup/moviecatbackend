@@ -87,5 +87,8 @@ Route::prefix('admin')->group(function () {
         // Remote App Settings
         Route::get('/settings', [DashboardController::class, 'settings'])->name('admin.settings.index');
         Route::post('/settings', [DashboardController::class, 'updateSettings'])->name('admin.settings.update');
+
+        // App & Backend Changelog Tracking
+        Route::get('/changelog', [DashboardController::class, 'changelog'])->name('admin.changelog.index');
     });
 });

@@ -2257,4 +2257,297 @@ class DashboardController extends Controller
         return view('admin.searches', compact('titles', 'stats', 'topShowcase', 'recentStream'));
     }
 
+    /**
+     * Changelog and release notes hub for Mobile App & Admin Backend
+     */
+    public function changelog(Request $request): View
+    {
+        $releases = [
+            // -------------------------------------------------------------
+            // BACKEND RELEASES
+            // -------------------------------------------------------------
+            [
+                'id' => 'backend-1.2.0',
+                'platform' => 'backend',
+                'platform_label' => 'Admin Backend & API',
+                'version' => 'v1.2.0',
+                'status' => 'current',
+                'status_label' => 'Current Production',
+                'date' => 'November 24, 2026',
+                'tag' => 'v1.2.0',
+                'summary' => 'Comprehensive security hardening, Security Shield WAF, live interactive audience map with Carto tiles, country-routed payment gateways, and tamper-resistant HMAC licenses.',
+                'categories' => ['security', 'feature', 'payment', 'geo'],
+                'items' => [
+                    [
+                        'type' => 'security',
+                        'title' => 'Security Shield WAF & Intrusion Prevention',
+                        'desc' => 'Integrated global SecurityShield middleware intercepting SQL injection, XSS, Path Traversal, Command Injection, PHP execution probes, and evasive WAF patterns. Includes an admin forensics dashboard and automatic IP blocking after 5 brute-force attempts.',
+                    ],
+                    [
+                        'type' => 'security',
+                        'title' => 'HMAC-SHA256 Device-Bound License Signing',
+                        'desc' => 'Server cryptographically signs active VIP subscription responses with APP_KEY-derived HMAC tokens. Binds licenses to individual hardware device IDs and eliminates username-only enumeration.',
+                    ],
+                    [
+                        'type' => 'security',
+                        'title' => 'Payment Verification Hardening & Secret Sanitation',
+                        'desc' => 'Enforces strict server-to-server confirmation when FLWSECK is configured and blocks client redirect bypass. Removed all hardcoded payment gateway credentials from source files, falling back safely to environment and database.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Full-Width Audience Map & 15s Auto-Refresh',
+                        'desc' => 'Full-width Leaflet interactive map with Carto Voyager and Dark theme tiles. Displays individual user location pins with details on click, FlagCDN national flags, and a Fullscreen mode (ESC to exit). Real-time telemetry auto-refreshes every 15s.',
+                    ],
+                    [
+                        'type' => 'geo',
+                        'title' => 'Real Client IP Geolocation & Kenyan City Grid',
+                        'desc' => '7-day cached exact latitude/longitude resolution from real client IPs. Expanded 40+ Kenyan municipal coordinates (Mombasa, Kisumu, Nakuru, Eldoret, etc.) and added `devices:fix-geo` backfill Artisan command.',
+                    ],
+                    [
+                        'type' => 'payment',
+                        'title' => 'Country-Based Gateway Routing & Official Hosted Checkout',
+                        'desc' => 'Automatically directs Kenyan devices to M-Pesa / PayHero and international devices to Flutterwave. Official hosted checkout generated via Flutterwave API with direct in-app auto-return (`moviecat://downloads`).',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Remote Resume Modal Toggle',
+                        'desc' => 'Admin switch in Remote Settings allowing instant enabling or disabling of the Continue Watching prompt on mobile devices without updating the app binary.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'backend-1.1.0',
+                'platform' => 'backend',
+                'platform_label' => 'Admin Backend & API',
+                'version' => 'v1.1.0',
+                'status' => 'stable',
+                'status_label' => 'Stable',
+                'date' => 'November 13, 2026',
+                'tag' => 'v1.1.0',
+                'summary' => 'Direct Safaricom Daraja STK Push, PayHero integration, remote theme management, and error telemetry pipeline.',
+                'categories' => ['feature', 'payment', 'telemetry'],
+                'items' => [
+                    [
+                        'type' => 'payment',
+                        'title' => 'Safaricom Daraja STK Push & OAuth Pre-warming',
+                        'desc' => 'Direct M-Pesa push prompts on subscriber phones with fast IPv4 cURL resolution, OAuth token background caching, and non-blocking asynchronous dispatch.',
+                    ],
+                    [
+                        'type' => 'payment',
+                        'title' => 'PayHero Multi-Channel Fallback',
+                        'desc' => 'PayHero STK push integration with webhook event callbacks and transaction status polling for reliable local mobile payments.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Dynamic Brand Color Theme Management',
+                        'desc' => 'Admin dashboard interface to remotely switch the mobile app theme between Classic Red, Emerald Green, and Ink Navy & Coral with live SVG preview cards.',
+                    ],
+                    [
+                        'type' => 'telemetry',
+                        'title' => 'Client Error Telemetry & Resolution Center',
+                        'desc' => 'Real-time crash and error reporting endpoint `/api/v1/telemetry/error` with module categorizations, occurrence counts, stack trace inspector, and bulk resolution.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Active Devices Fleet Management',
+                        'desc' => 'Device fleet registry with hardware specs, OS versions, custom friendly aliases, last seen timestamps, and remote search keywords analytics.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'backend-1.0.0',
+                'platform' => 'backend',
+                'platform_label' => 'Admin Backend & API',
+                'version' => 'v1.0.0',
+                'status' => 'legacy',
+                'status_label' => 'Initial Base Release',
+                'date' => 'November 4, 2026',
+                'tag' => 'v1.0.0',
+                'summary' => 'Initial core Laravel REST API backend, secure admin authentication, AdMob toggles, and offline downloads registry.',
+                'categories' => ['feature', 'security'],
+                'items' => [
+                    [
+                        'type' => 'feature',
+                        'title' => 'Core REST API v1 Architecture',
+                        'desc' => 'High-throughput endpoints for remote app configuration, device registration, search telemetry, and streaming catalogs.',
+                    ],
+                    [
+                        'type' => 'security',
+                        'title' => 'Admin Authentication & Role Authorization',
+                        'desc' => 'Bcrypt-hashed admin credential store with throttle middleware protection against brute-force attacks.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'AdMob & In-House Ads Controller',
+                        'desc' => 'Granular control over native AdMob banner and interstitial visibility, plus internal MovieCat promotional banner insertion.',
+                    ],
+                ],
+            ],
+
+            // -------------------------------------------------------------
+            // MOBILE APP RELEASES
+            // -------------------------------------------------------------
+            [
+                'id' => 'mobile-1.0.0',
+                'platform' => 'mobile',
+                'platform_label' => 'MovieCat Mobile (iOS & Android)',
+                'version' => 'v1.0.0',
+                'status' => 'current',
+                'status_label' => 'Current Production (OTA Ready)',
+                'date' => 'November 24, 2026',
+                'tag' => 'v1.0.0',
+                'summary' => 'Device-bound offline VIP licenses, country-routed payments, cinema OfflineResumeNoticeModal, stream fallback recovery, and multi-theme branding.',
+                'categories' => ['security', 'feature', 'ui', 'player', 'fix'],
+                'items' => [
+                    [
+                        'type' => 'security',
+                        'title' => 'Tamper-Resistant Offline VIP License',
+                        'desc' => 'Binds cached licenses to local device IDs with server-issued HMAC signatures. Rejects copied licenses, invalid tokens, and tampered far-future expiration dates.',
+                    ],
+                    [
+                        'type' => 'security',
+                        'title' => 'Strict External URL Whitelisting',
+                        'desc' => 'Enforces strict `https://` and `mailto:` validation on ad creatives and hosted checkout links to prevent scheme injection or unintended application launches.',
+                    ],
+                    [
+                        'type' => 'payment',
+                        'title' => 'Country Detection & In-App Payment Checkout',
+                        'desc' => 'Automatically detects subscriber country: serves M-Pesa / PayHero in Kenya and Flutterwave internationally. Flutterwave opens in an in-app WebBrowser sheet and returns automatically via `moviecat://downloads`.',
+                    ],
+                    [
+                        'type' => 'player',
+                        'title' => 'Streaming Fallback Resolution (Cat in the Hat Fix)',
+                        'desc' => 'Resolved stream acquisition for 2026 release titles by gracefully cascading to download options when primary streaming API returns empty media arrays.',
+                    ],
+                    [
+                        'type' => 'player',
+                        'title' => 'Dynamic Storylines & Real Ratings',
+                        'desc' => 'Removed hardcoded astronaut synopsis placeholders from video player and movie details screens; now fetches authentic plot summaries and IMDb ratings.',
+                    ],
+                    [
+                        'type' => 'player',
+                        'title' => 'Exact-Second Offline Download Resume & Blur Auto-Pause',
+                        'desc' => 'Offline downloads in the Vault automatically track and resume playback from exact seconds. Player pauses cleanly when navigating away or app loses focus.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'Styled Cinema OfflineResumeNoticeModal',
+                        'desc' => 'Replaced native OS alert dialog with a beautifully styled MovieCat dark cinema modal providing immediate one-tap access to the Offline Vault.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'Deduplicated Watch History & Single Latest Resume Card',
+                        'desc' => 'Consolidated continue-watching entries by title ID and surfaced a single, high-priority resume banner on the homepage that respects remote admin toggles.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'Three Dynamic Themes & Custom Brand Assets',
+                        'desc' => 'Full dynamic theme switching for Classic Red, Emerald Green, and Ink Navy & Coral across cards, badges, player controls, watermarks, and splash screens.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Offline Vault Free Storage Breakdown',
+                        'desc' => 'Integrated real-time device storage meter comparing total available storage vs. MovieCat download file footprint.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'mobile-0.9.5',
+                'platform' => 'mobile',
+                'platform_label' => 'MovieCat Mobile (iOS & Android)',
+                'version' => 'v0.9.5',
+                'status' => 'stable',
+                'status_label' => 'Stable Beta',
+                'date' => 'November 18, 2026',
+                'tag' => 'v0.9.5',
+                'summary' => 'Android TV navigation support, personalized content recommendations, release year filters, and preferred video quality.',
+                'categories' => ['feature', 'ui', 'player'],
+                'items' => [
+                    [
+                        'type' => 'feature',
+                        'title' => 'Android TV Remote Navigation',
+                        'desc' => 'Integrated D-pad focus states and TV remote key handling for seamless big-screen TV navigation and media playback.',
+                    ],
+                    [
+                        'type' => 'player',
+                        'title' => 'Preferred Playback Quality Enforcement',
+                        'desc' => 'User profile preference (1080p, 720p, 480p) actively remembered and enforced across all media streaming players.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Personalized Recommendations Engine',
+                        'desc' => 'Tailors homepage suggestions dynamically according to individual device search queries and recent watch progress.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'Coming Soon Badges & Release Year Selector',
+                        'desc' => 'Added release date tags on upcoming movies, filtered unreleased titles from direct playback, and added an all-release-years exploration sheet.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'WhatsApp "I\'m Watching" Social Sharing',
+                        'desc' => 'One-tap deep-link sharing directly into WhatsApp with movie title, year, and custom viewer messages.',
+                    ],
+                ],
+            ],
+            [
+                'id' => 'mobile-0.9.0',
+                'platform' => 'mobile',
+                'platform_label' => 'MovieCat Mobile (iOS & Android)',
+                'version' => 'v0.9.0',
+                'status' => 'legacy',
+                'status_label' => 'Initial Alpha',
+                'date' => 'November 4, 2026',
+                'tag' => 'v0.9.0',
+                'summary' => 'Initial mobile app launch featuring custom HLS/MP4 video player, offline vault downloader, and tabbed navigation.',
+                'categories' => ['feature', 'player'],
+                'items' => [
+                    [
+                        'type' => 'player',
+                        'title' => 'Custom Cinema Video Player',
+                        'desc' => 'Hardware-accelerated playback with full gesture scrubbing, aspect ratio toggle, double-tap seek, and background playback.',
+                    ],
+                    [
+                        'type' => 'feature',
+                        'title' => 'Multi-Resolution Background Downloads',
+                        'desc' => 'Background download manager supporting resumable file chunks and offline local media encryption.',
+                    ],
+                    [
+                        'type' => 'ui',
+                        'title' => 'Bottom Bar Navigation & Discovery',
+                        'desc' => 'Intuitive tabbed layout featuring Movies, TV Shows, Search, and Offline Vault tabs.',
+                    ],
+                ],
+            ],
+        ];
+
+        // Stats calculation
+        $totalReleases = count($releases);
+        $totalChanges = 0;
+        $featureCount = 0;
+        $bugFixCount = 0;
+        $securityCount = 0;
+
+        foreach ($releases as $rel) {
+            foreach ($rel['items'] as $item) {
+                $totalChanges++;
+                if ($item['type'] === 'feature') $featureCount++;
+                if ($item['type'] === 'fix') $bugFixCount++;
+                if ($item['type'] === 'security') $securityCount++;
+            }
+        }
+
+        $stats = [
+            'total_releases' => $totalReleases,
+            'total_changes' => $totalChanges,
+            'feature_count' => $featureCount,
+            'fix_count' => $bugFixCount,
+            'security_count' => $securityCount,
+            'mobile_version' => 'v1.0.0',
+            'backend_version' => 'v1.2.0',
+        ];
+
+        return view('admin.changelog', compact('releases', 'stats'));
+    }
+
 }
