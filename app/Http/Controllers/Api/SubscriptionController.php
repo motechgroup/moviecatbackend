@@ -354,7 +354,57 @@ class SubscriptionController extends Controller
                 } elseif ($sub->gateway === "mpesa" && !empty($sub->checkout_request_id)) {
                     $verified = $this->checkMpesaDarajaStatus($sub);
                 } elseif ($sub->gateway === "flutterwave") {
-                    $verified = $this->checkFlutterwaveV4Status($sub);
+                    $flwTxId = trim((string)$request->query("transaction_id", ""));
+                    $flwStatus = strtolower(trim((string)$request->query("flw_status", "")));
+                    $flwRespRaw = (string)$request->query("flw_resp", "");
+
+                    $verified = $this->checkFlutterwaveV4Status($sub, $flwTxId);
+
+                    // Harmonize hosted/pay (FLWPUBK) redirect confirmation when server-side FLWSECK is not configured
+                    if (!$verified && (!empty($flwStatus) || !empty($flwRespRaw))) {
+                        $respConfirmed = false;
+                        $parsedResp = null;
+                        if (!empty($flwRespRaw)) {
+                            $decoded = json_decode($flwRespRaw, true);
+                            if (is_array($decoded)) {
+                                $parsedResp = $decoded;
+                                $txNode = $decoded['data']['tx'] ?? $decoded['tx'] ?? $decoded['data'] ?? $decoded;
+                                $rStatus = strtolower((string)($txNode['status'] ?? $decoded['status'] ?? ''));
+                                $rCode = (string)($txNode['chargeResponseCode'] ?? '');
+                                $rRef = (string)($txNode['txRef'] ?? $txNode['tx_ref'] ?? $decoded['txRef'] ?? '');
+                                $rId = (string)($txNode['id'] ?? $txNode['flwRef'] ?? '');
+                                if ($rId && empty($flwTxId)) {
+                                    $flwTxId = $rId;
+                                }
+                                $refMatches = empty($rRef) || strcasecmp($rRef, $sub->reference) === 0;
+                                if ($refMatches && (in_array($rStatus, ['successful', 'succeeded', 'completed', 'success']) || $rCode === '00')) {
+                                    $respConfirmed = true;
+                                }
+                            }
+                        }
+
+                        if (!$respConfirmed && in_array($flwStatus, ['successful', 'succeeded', 'completed', 'success']) && !empty($flwTxId)) {
+                            $respConfirmed = true;
+                        }
+
+                        if ($respConfirmed) {
+                            $days = $sub->period_days ?: ($sub->package_id === 'vault_vip_week' ? 7 : 30);
+                            $sub->update([
+                                'status' => 'active',
+                                'starts_at' => now(),
+                                'expires_at' => now()->addDays($days),
+                                'checkout_request_id' => $flwTxId ?: $sub->checkout_request_id,
+                                'metadata' => array_merge($sub->metadata ?? [], [
+                                    'flw_redirect_confirmed' => true,
+                                    'flw_transaction_id' => $flwTxId,
+                                    'flw_status' => $flwStatus,
+                                    'flw_resp' => $parsedResp,
+                                ]),
+                            ]);
+                            $verified = true;
+                            Log::info("Flutterwave subscription harmonized via app redirect for ref: {$sub->reference}");
+                        }
+                    }
                 }
 
                 if ($verified) {
@@ -573,9 +623,16 @@ class SubscriptionController extends Controller
                 }
             }
 
-            $status = strtolower($payload["data"]["status"] ?? $payload["status"] ?? "");
-            $txRef = $payload["data"]["reference"] ?? $payload["data"]["tx_ref"] ?? $payload["reference"] ?? $payload["tx_ref"] ?? null;
-            $chargeId = $payload["data"]["id"] ?? $payload["id"] ?? null;
+            $status = strtolower($payload["data"]["tx"]["status"] ?? $payload["data"]["status"] ?? $payload["status"] ?? "");
+            $txRef = $payload["data"]["tx"]["txRef"]
+                ?? $payload["data"]["txRef"]
+                ?? $payload["data"]["reference"]
+                ?? $payload["data"]["tx_ref"]
+                ?? $payload["txRef"]
+                ?? $payload["reference"]
+                ?? $payload["tx_ref"]
+                ?? null;
+            $chargeId = $payload["data"]["tx"]["id"] ?? $payload["data"]["id"] ?? $payload["id"] ?? null;
             $customerEmail = strtolower(trim((string)($payload["data"]["customer"]["email"] ?? "")));
             $customerPhone = preg_replace('/\D/', '', (string)($payload["data"]["customer"]["phone_number"] ?? $payload["data"]["customer"]["phonenumber"] ?? ""));
             $paidAmount = (float)($payload["data"]["amount"] ?? 0);
@@ -1488,7 +1545,7 @@ class SubscriptionController extends Controller
     /**
      * Actively polls Flutterwave for a pending subscription
      */
-    private function checkFlutterwaveV4Status(Subscription $sub): bool
+    private function checkFlutterwaveV4Status(Subscription $sub, string $transactionId = ''): bool
     {
         if ($sub->status === 'active') {
             return true;
