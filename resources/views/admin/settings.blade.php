@@ -351,6 +351,14 @@
                             </div>
                             <input type="checkbox" name="feature_cloud_sync" value="1" {{ ($settings['feature_cloud_sync'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-teal-500 rounded">
                         </label>
+
+                        <label class="toggle-row">
+                            <div>
+                                <span class="text-xs font-bold text-white block">Continue Watching / Resume Modal</span>
+                                <span class="text-[11px] text-slate-400">Show startup modal prompting users to resume unfinished titles or Vault downloads</span>
+                            </div>
+                            <input type="checkbox" name="feature_resume_modal_enabled" value="1" {{ ($settings['feature_resume_modal_enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-teal-500 rounded">
+                        </label>
                     </div>
                 </div>
 

@@ -1871,6 +1871,7 @@ class DashboardController extends Controller
             'maintenance_mode' => (bool)AppSetting::get('maintenance_mode', false),
             'maintenance_message' => AppSetting::get('maintenance_message', 'We are currently performing scheduled maintenance to upgrade our servers and improve streaming performance. Please check back shortly.'),
             'feature_downloads_enabled' => (bool)AppSetting::get('feature_downloads_enabled', true),
+            'feature_resume_modal_enabled' => (bool)AppSetting::get('feature_resume_modal_enabled', true),
             'feature_bulk_download' => (bool)AppSetting::get('feature_bulk_download', true),
             'feature_similar_series' => (bool)AppSetting::get('feature_similar_series', true),
             'feature_cloud_sync' => (bool)AppSetting::get('feature_cloud_sync', true),
@@ -1948,6 +1949,7 @@ class DashboardController extends Controller
         AppSetting::set('maintenance_mode', (bool)$request->has('maintenance_mode'), 'general');
         if ($request->filled('maintenance_message')) AppSetting::set('maintenance_message', trim($request->input('maintenance_message')), 'general');
         AppSetting::set('feature_downloads_enabled', (bool)$request->has('feature_downloads_enabled'), 'features');
+        AppSetting::set('feature_resume_modal_enabled', (bool)$request->has('feature_resume_modal_enabled'), 'features');
         AppSetting::set('feature_bulk_download', (bool)$request->has('feature_bulk_download'), 'features');
         AppSetting::set('feature_similar_series', (bool)$request->has('feature_similar_series'), 'features');
         AppSetting::set('feature_cloud_sync', (bool)$request->has('feature_cloud_sync'), 'features');
