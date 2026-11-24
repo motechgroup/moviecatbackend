@@ -547,21 +547,18 @@
                             </div>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2.5">
                                 <div>
+                                    <label class="block text-[10px] font-semibold text-emerald-400 mb-1">Flutterwave Hosted Checkout Secret Key (FLWSECK-...) (Recommended)</label>
+                                    <input type="password" name="flutterwave_secret_key" value="{{ $settings['flutterwave_secret_key'] ?? '' }}" placeholder="FLWSECK-..." class="field-input font-mono">
+                                    <p class="text-[9px] text-slate-400 mt-1">Generates official dynamic <code class="bg-black/30 px-1 rounded">checkout.flutterwave.com</code> pages automatically. Get it from Flutterwave Dashboard &gt; Settings &gt; API Keys &gt; 'Switch to v3 API keys'.</p>
+                                </div>
+                                <div>
                                     <label class="block text-[10px] font-semibold text-slate-400 mb-1">Webhook Secret Hash (Optional)</label>
                                     <input type="text" name="flutterwave_secret_hash" value="{{ $settings['flutterwave_secret_hash'] ?? '' }}" placeholder="verif-hash signature" class="field-input font-mono">
                                 </div>
-                                <div>
-                                    <label class="block text-[10px] font-semibold text-slate-400 mb-1">v3 Secret Key (FLWSECK) (Optional for Dynamic Checkout)</label>
-                                    <input type="password" name="flutterwave_secret_key" value="{{ $settings['flutterwave_secret_key'] ?? '' }}" placeholder="FLWSECK-..." class="field-input font-mono">
-                                    <p class="text-[9px] text-slate-400 mt-1">Found in Flutterwave Dashboard &gt; Settings &gt; API Keys &gt; 'Switch to v3 API keys'.</p>
-                                </div>
                             </div>
-                            <div class="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                                <label class="block text-[11px] font-bold text-emerald-400 mb-1">Official Flutterwave Hosted Payment Link (Recommended)</label>
-                                <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="https://flutterwave.com/pay/moviecat" class="field-input font-mono w-full">
-                                <p class="text-[10px] text-emerald-300/80 mt-1.5 leading-relaxed">
-                                    <strong>Zero Backend Exposure:</strong> Create a link in Flutterwave Dashboard (<span class="underline">Payments &gt; Payment Links</span>). When configured, users checkout directly on Flutterwave's domain (<code class="bg-black/30 px-1 rounded">flutterwave.com</code>) and stay on Flutterwave's confirmation screen—your backend server URL (<code class="bg-black/30 px-1 rounded">moviecat.djstube.com</code>) is completely hidden.
-                                </p>
+                            <div class="mt-2.5">
+                                <label class="block text-[10px] font-semibold text-slate-400 mb-1">Custom Payment Link URL (Optional Fallback)</label>
+                                <input type="url" name="flutterwave_payment_link" value="{{ $settings['flutterwave_payment_link'] ?? '' }}" placeholder="Leave blank to use Flutterwave's dynamic hosted checkout page" class="field-input font-mono w-full">
                             </div>
                         </div>
                     </div>

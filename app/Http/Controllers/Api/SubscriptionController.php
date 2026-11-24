@@ -1116,7 +1116,7 @@ class SubscriptionController extends Controller
                     'customer' => [
                         'email' => $email,
                         'name' => $username ?: 'MovieCat User',
-                        'phonenumber' => $cleanPhone ?: '254700000000',
+                        'phone_number' => $cleanPhone ?: '254700000000',
                     ],
                     'customizations' => [
                         'title' => 'MovieCat VIP Pass',
@@ -1138,7 +1138,7 @@ class SubscriptionController extends Controller
         }
 
         // 3. DO NOT expose the backend domain (moviecat.djstube.com) to users!
-        throw new \RuntimeException('Flutterwave hosted checkout link is not configured. Please paste your Flutterwave Payment Link in Admin Dashboard > Settings > Payment Gateway.');
+        throw new \RuntimeException('Flutterwave hosted checkout is not configured yet. Please add your FLWSECK secret key in Admin Dashboard > Settings > Payment Gateway.');
     }
 
     /**

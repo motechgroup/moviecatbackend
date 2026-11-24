@@ -95,7 +95,7 @@ class TestFlutterwaveCommand extends Command
                     'customer' => [
                         'email' => 'test@moviecat.app',
                         'name' => 'MovieCat Tester',
-                        'phonenumber' => '254700000000',
+                        'phone_number' => '254700000000',
                     ],
                     'customizations' => [
                         'title' => 'MovieCat VIP Pass',
