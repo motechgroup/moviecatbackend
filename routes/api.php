@@ -17,8 +17,8 @@ Route::get('/health', function () {
     ]);
 });
 
-// Mobile Client API v1 with Global Rate Limiting (60 requests/min per IP)
-Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
+// Mobile Client API v1 with Global Rate Limiting (600 requests/min per IP to support mobile carrier CGNAT)
+Route::prefix('v1')->middleware('throttle:600,1')->group(function () {
     
     // Remote Configuration & Live AdMob Switch
     Route::get('/config', [ConfigController::class, 'index']);
@@ -65,15 +65,19 @@ Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
     Route::post('/telemetry/downloads/sync', [TelemetryController::class, 'syncVaultDownloads'])->middleware('throttle:60,1');
 
     // Vault Subscription & East Africa Payment Gateways (M-Pesa, PayHero, Flutterwave)
-    Route::get('/subscription/status', [SubscriptionController::class, 'status']);
-    Route::post('/subscription/pay', [SubscriptionController::class, 'pay'])->middleware('throttle:20,1');
+    Route::get('/subscription/status', [SubscriptionController::class, 'status'])
+        ->withoutMiddleware('throttle:600,1')
+        ->middleware('throttle:300,1');
+    Route::post('/subscription/pay', [SubscriptionController::class, 'pay'])
+        ->withoutMiddleware('throttle:600,1')
+        ->middleware('throttle:120,1');
     Route::get('/subscription/query', [SubscriptionController::class, 'query'])
-        ->withoutMiddleware('throttle:60,1')
-        ->middleware('throttle:180,1');
+        ->withoutMiddleware('throttle:600,1')
+        ->middleware('throttle:300,1');
     Route::post('/subscription/webhook/{gateway}', [SubscriptionController::class, 'webhook'])
-        ->withoutMiddleware('throttle:60,1')
-        ->middleware('throttle:180,1');
+        ->withoutMiddleware('throttle:600,1')
+        ->middleware('throttle:300,1');
     Route::post('/webhooks/mpesa', fn(\Illuminate\Http\Request $r) => app(SubscriptionController::class)->webhook($r, 'mpesa'))
-        ->withoutMiddleware('throttle:60,1')
-        ->middleware('throttle:180,1');
+        ->withoutMiddleware('throttle:600,1')
+        ->middleware('throttle:300,1');
 });
