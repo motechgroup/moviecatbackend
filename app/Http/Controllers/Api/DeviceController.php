@@ -67,13 +67,23 @@ class DeviceController extends Controller
         $countryName = $countryCode ? (self::$countryNames[$countryCode] ?? $countryCode) : null;
         $city = $request->header('CF-IPCity') ?: null;
 
-        // 2. Real IP-to-Country lookup (cached 7 days per IP so Kenyan ISPs like Safaricom/Airtel/Faiba resolve accurately)
-        if (!$countryCode && $ip) {
+        // 2. Real IP-to-Country & Coordinates lookup (cached 7 days per IP)
+        $latitude = null;
+        $longitude = null;
+        if ($ip) {
             $geo = self::lookupGeoByIp($ip);
             if ($geo) {
-                $countryCode = $geo['country_code'] ?? null;
-                $countryName = $geo['country'] ?? ($countryCode ? (self::$countryNames[$countryCode] ?? $countryCode) : null);
-                $city = $geo['city'] ?? $city;
+                if (!$countryCode) {
+                    $countryCode = $geo['country_code'] ?? null;
+                    $countryName = $geo['country'] ?? ($countryCode ? (self::$countryNames[$countryCode] ?? $countryCode) : null);
+                }
+                if (!$city && !empty($geo['city'])) {
+                    $city = $geo['city'];
+                }
+                if (isset($geo['lat'], $geo['lng']) && is_numeric($geo['lat']) && is_numeric($geo['lng'])) {
+                    $latitude = (float)$geo['lat'];
+                    $longitude = (float)$geo['lng'];
+                }
             }
         }
 
@@ -125,6 +135,8 @@ class DeviceController extends Controller
                     'country' => $countryName ?: $device->country,
                     'country_code' => $countryCode ?: $device->country_code,
                     'city' => $city ?: $device->city,
+                    'latitude' => $latitude ?? $device->latitude,
+                    'longitude' => $longitude ?? $device->longitude,
                     'last_active_at' => now(),
                     'sessions_count' => $device->sessions_count + 1,
                 ]);
@@ -142,6 +154,8 @@ class DeviceController extends Controller
                     'country' => $countryName ?: 'Unknown',
                     'country_code' => $countryCode ?: 'XX',
                     'city' => $city ?: null,
+                    'latitude' => $latitude,
+                    'longitude' => $longitude,
                     'last_active_at' => now(),
                     'sessions_count' => 1,
                 ]);
@@ -255,22 +269,24 @@ class DeviceController extends Controller
             return null;
         }
 
-        $cacheKey = 'geo_ip_v1_' . md5($ip);
+        $cacheKey = 'geo_ip_v2_' . md5($ip);
         $cached = Cache::get($cacheKey);
         if (is_array($cached)) {
             return !empty($cached['country_code']) ? $cached : null;
         }
 
-        // Primary: ip-api.com (fast, accurate for Kenyan mobile ISPs: Safaricom, Airtel, Telkom, Faiba)
+        // Primary: ip-api.com (fast, accurate city + lat/lon for Kenyan ISPs: Safaricom, Airtel, Telkom, Faiba)
         try {
             $res = Http::timeout(4)->get("http://ip-api.com/json/{$ip}", [
-                'fields' => 'status,country,countryCode,city',
+                'fields' => 'status,country,countryCode,regionName,city,lat,lon',
             ]);
             if ($res->successful() && $res->json('status') === 'success' && $res->json('countryCode')) {
                 $result = [
                     'country_code' => strtoupper((string)$res->json('countryCode')),
                     'country' => (string)$res->json('country'),
-                    'city' => (string)$res->json('city'),
+                    'city' => (string)($res->json('city') ?: $res->json('regionName')),
+                    'lat' => $res->json('lat') !== null ? (float)$res->json('lat') : null,
+                    'lng' => $res->json('lon') !== null ? (float)$res->json('lon') : null,
                 ];
                 Cache::put($cacheKey, $result, now()->addDays(7));
                 return $result;
@@ -284,7 +300,9 @@ class DeviceController extends Controller
                 $result = [
                     'country_code' => strtoupper((string)$res->json('country_code')),
                     'country' => (string)$res->json('country'),
-                    'city' => (string)$res->json('city'),
+                    'city' => (string)($res->json('city') ?: $res->json('region')),
+                    'lat' => $res->json('latitude') !== null ? (float)$res->json('latitude') : null,
+                    'lng' => $res->json('longitude') !== null ? (float)$res->json('longitude') : null,
                 ];
                 Cache::put($cacheKey, $result, now()->addDays(7));
                 return $result;

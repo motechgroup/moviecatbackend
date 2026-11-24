@@ -20,15 +20,21 @@ class FixDeviceGeoCommand extends Command
         foreach ($devices as $device) {
             $geo = DeviceController::lookupGeoByIp($device->ip_address);
             if ($geo && !empty($geo['country_code'])) {
-                $changed = $device->country_code !== $geo['country_code'] || $device->country !== $geo['country'];
+                $changed = $device->country_code !== $geo['country_code']
+                    || $device->country !== $geo['country']
+                    || $device->city !== ($geo['city'] ?: $device->city)
+                    || $device->latitude === null;
                 $device->update([
                     'country_code' => $geo['country_code'],
                     'country' => $geo['country'],
                     'city' => $geo['city'] ?: $device->city,
+                    'latitude' => $geo['lat'] ?? $device->latitude,
+                    'longitude' => $geo['lng'] ?? $device->longitude,
                 ]);
                 if ($changed) {
                     $updated++;
-                    $this->line("  ✔ {$device->username} ({$device->ip_address}) -> {$geo['country']} ({$geo['country_code']})");
+                    $cityLabel = $geo['city'] ?: 'Unknown City';
+                    $this->line("  ✔ {$device->username} ({$device->ip_address}) -> {$cityLabel}, {$geo['country']} ({$geo['country_code']})");
                 }
             }
         }

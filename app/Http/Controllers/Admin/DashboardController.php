@@ -1252,6 +1252,38 @@ class DashboardController extends Controller
             'machakos' => [-1.5177, 37.2634],
             'meru' => [0.0463, 37.6559],
             'kakamega' => [0.2827, 34.7519],
+            'naivasha' => [-0.7172, 36.4310],
+            'ruiru' => [-1.1489, 36.9605],
+            'kiambu' => [-1.1714, 36.8356],
+            'embu' => [-0.5388, 37.4596],
+            'kericho' => [-0.3689, 35.2863],
+            'nanyuki' => [0.0062, 37.0722],
+            'kilifi' => [-3.6305, 39.8499],
+            'bungoma' => [0.5635, 34.5606],
+            'kisii' => [-0.6773, 34.7796],
+            'garissa' => [-0.4532, 39.6461],
+            'kajiado' => [-1.8524, 36.7768],
+            'narok' => [-1.0875, 35.8771],
+            'migori' => [-1.0634, 34.4731],
+            'homa bay' => [-0.5273, 34.4571],
+            'siaya' => [0.0612, 34.2881],
+            'busia' => [0.4608, 34.1115],
+            'isiolo' => [0.3546, 37.5822],
+            'voi' => [-3.3961, 38.5561],
+            'lamu' => [-2.2717, 40.9020],
+            'kitui' => [-1.3670, 38.0106],
+            'limuru' => [-1.1069, 36.6421],
+            'ngong' => [-1.3618, 36.6566],
+            'ongata rongai' => [-1.3939, 36.7443],
+            'athi river' => [-1.4563, 36.9783],
+            'juja' => [-1.1026, 37.0144],
+            'kikuyu' => [-1.2462, 36.6629],
+            'mtwapa' => [-3.9495, 39.7446],
+            'diani' => [-4.2798, 39.5947],
+            'ukunda' => [-4.2875, 39.5661],
+            'kapsabet' => [0.2039, 35.1050],
+            'bomet' => [-0.7813, 35.3416],
+            'nyahururu' => [0.0381, 36.3634],
             'kampala' => [0.3476, 32.5825],
             'entebbe' => [0.0512, 32.4637],
             'dar es salaam' => [-6.7924, 39.2083],
@@ -1383,15 +1415,23 @@ class DashboardController extends Controller
                 ->map(function ($dev) use ($countryCoords, $cityCoords) {
                     $code = strtoupper(trim((string)($dev->country_code ?: 'KE')));
                     $cityKey = strtolower(trim((string)($dev->city ?: '')));
+                    $hasStoredCoord = is_numeric($dev->latitude) && is_numeric($dev->longitude)
+                        && ((float)$dev->latitude !== 0.0 || (float)$dev->longitude !== 0.0);
                     $hasCityCoord = !empty($cityKey) && isset($cityCoords[$cityKey]);
-                    $baseCoord = $hasCityCoord
-                        ? $cityCoords[$cityKey]
-                        : ($countryCoords[$code] ?? [-1.2921, 36.8219]);
 
-                    // Deterministic spread so multiple devices in the same country/city fan out cleanly as location pins
+                    if ($hasStoredCoord) {
+                        $baseCoord = [(float)$dev->latitude, (float)$dev->longitude];
+                    } elseif ($hasCityCoord) {
+                        $baseCoord = $cityCoords[$cityKey];
+                    } else {
+                        $baseCoord = $countryCoords[$code] ?? [-1.2921, 36.8219];
+                    }
+
+                    // Subtle deterministic jitter so overlapping devices at the same city/tower remain individually clickable
                     $hash = crc32((string)$dev->device_id);
                     $angle = (($hash & 0xFFFF) / 65535.0) * 2 * M_PI;
-                    $radius = (((($hash >> 16) & 0x7FFF) / 32767.0) ** 0.6) * ($hasCityCoord ? 0.35 : 1.35);
+                    $spread = $hasStoredCoord ? 0.045 : ($hasCityCoord ? 0.08 : 0.85);
+                    $radius = (((($hash >> 16) & 0x7FFF) / 32767.0) ** 0.65) * $spread;
                     $latOffset = sin($angle) * $radius;
                     $lngOffset = cos($angle) * $radius;
 
@@ -1405,7 +1445,7 @@ class DashboardController extends Controller
                         'country' => $dev->country ?: 'Kenya',
                         'country_code' => $code,
                         'flag' => $dev->country_flag ?: '🇰🇪',
-                        'city' => $dev->city ?: ($code === 'KE' ? 'Nairobi' : ($dev->country ?: 'Regional Hub')),
+                        'city' => $dev->city ?: ($dev->country ?: 'Regional Hub'),
                         'is_online' => (bool)$dev->isOnline(),
                         'active_today' => (bool)($dev->last_active_at && $dev->last_active_at->greaterThanOrEqualTo(now()->subHours(24))),
                         'last_active' => $dev->last_active_at ? $dev->last_active_at->diffForHumans() : 'Recently',

@@ -19,6 +19,8 @@ class Device extends Model
         'country',
         'country_code',
         'city',
+        'latitude',
+        'longitude',
         'last_active_at',
         'total_watch_seconds',
         'sessions_count',
