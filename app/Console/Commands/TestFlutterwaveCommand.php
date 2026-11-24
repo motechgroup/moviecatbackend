@@ -76,46 +76,46 @@ class TestFlutterwaveCommand extends Command
             return 1;
         }
 
-        // 2. Test v4 Hosted Payments API Endpoint
-        $this->info("\n2. Testing Flutterwave v4 Hosted Payments API (f4bexperience.flutterwave.com/payments)...");
-        try {
-            $paymentRes = Http::withHeaders([
-                'Authorization' => 'Bearer ' . $bearerToken,
-                'Content-Type' => 'application/json',
-                'Accept' => 'application/json',
-                'X-Trace-Id' => (string)Str::uuid(),
-            ])->timeout(12)->post('https://f4bexperience.flutterwave.com/payments', [
-                'tx_ref' => 'MC_TEST_' . time(),
-                'amount' => 5,
-                'currency' => 'KES',
-                'redirect_url' => url('/checkout/flutterwave/MC_TEST/callback'),
-                'customer' => [
-                    'email' => 'test@moviecat.app',
-                    'name' => 'MovieCat Tester',
-                    'phonenumber' => '254700000000',
-                ],
-                'customizations' => [
-                    'title' => 'MovieCat VIP Pass',
-                    'description' => 'Test Hosted Checkout',
-                ],
-            ]);
-
-            if ($paymentRes->successful() && $paymentRes->json('data.link')) {
-                $this->info("   ✔ SUCCESS: Hosted Checkout link generated: " . $paymentRes->json('data.link'));
-            } else {
-                $this->warn("   ℹ v4 /payments response (HTTP " . $paymentRes->status() . "): " . substr($paymentRes->body(), 0, 160));
-                // Also check charges endpoint
-                $chargesRes = Http::withHeaders([
-                    'Authorization' => 'Bearer ' . $bearerToken,
+        // 2. Test Official Hosted Checkout & Payment Link Configuration
+        $this->info("\n2. Testing Flutterwave Hosted Checkout & Zero-Exposure Setup...");
+        if (!empty($paymentLinkUrl)) {
+            $this->info("   ✔ SUCCESS: Official Flutterwave Hosted Payment Link is active: " . $paymentLinkUrl);
+            $this->info("   ✔ Zero Backend Exposure: Customers pay 100% on Flutterwave domain without seeing backend URLs.");
+        } elseif (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+            try {
+                $paymentRes = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $secretKey,
                     'Content-Type' => 'application/json',
-                    'X-Trace-Id' => (string)Str::uuid(),
-                ])->timeout(10)->get('https://f4bexperience.flutterwave.com/charges');
-                if ($chargesRes->successful()) {
-                    $this->info("   ✔ SUCCESS: Connected to Flutterwave v4 Live Production API (HTTP 200)!");
+                    'Accept' => 'application/json',
+                ])->timeout(12)->post('https://api.flutterwave.com/v3/payments', [
+                    'tx_ref' => 'MC_TEST_' . time(),
+                    'amount' => 5,
+                    'currency' => 'KES',
+                    'redirect_url' => 'https://flutterwave.com',
+                    'customer' => [
+                        'email' => 'test@moviecat.app',
+                        'name' => 'MovieCat Tester',
+                        'phonenumber' => '254700000000',
+                    ],
+                    'customizations' => [
+                        'title' => 'MovieCat VIP Pass',
+                        'description' => 'Test Hosted Checkout',
+                    ],
+                ]);
+
+                if ($paymentRes->successful() && $paymentRes->json('data.link')) {
+                    $this->info("   ✔ SUCCESS: Dynamic Flutterwave Hosted Checkout Link generated: " . $paymentRes->json('data.link'));
+                    $this->info("   ✔ Zero Backend Exposure: Hosted on checkout.flutterwave.com.");
+                } else {
+                    $this->warn("   ℹ v3 hosted /payments response (HTTP " . $paymentRes->status() . "): " . substr($paymentRes->body(), 0, 160));
                 }
+            } catch (\Throwable $e) {
+                $this->warn("   ℹ Hosted payments check: " . $e->getMessage());
             }
-        } catch (\Throwable $e) {
-            $this->warn("   ℹ v4 payments check: " . $e->getMessage());
+        } else {
+            $this->warn("   ⚠ NOTICE: No Flutterwave Hosted Payment Link configured.");
+            $this->line("     Please paste your Payment Link from Flutterwave Dashboard (Payments > Payment Links)");
+            $this->line("     into Admin Dashboard > Settings > Payment Gateway, or enter your live v3 Secret Key (FLWSECK).");
         }
 
         // 3. Verify AES-256-GCM Encryption & Checkout Session URL

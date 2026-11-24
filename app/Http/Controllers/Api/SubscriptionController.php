@@ -278,14 +278,22 @@ class SubscriptionController extends Controller
                 "status" => "pending",
             ]);
 
-            $link = $this->generateFlutterwaveLink($subscription, $price, $currency, $username, $rawPhone);
-            return response()->json([
-                "success" => true,
-                "gateway" => "flutterwave",
-                "reference" => $reference,
-                "payment_link" => $link,
-                "message" => "Flutterwave v4 checkout session initialized.",
-            ]);
+            try {
+                $link = $this->generateFlutterwaveLink($subscription, $price, $currency, $username, $rawPhone);
+                return response()->json([
+                    "success" => true,
+                    "gateway" => "flutterwave",
+                    "reference" => $reference,
+                    "payment_link" => $link,
+                    "message" => "Flutterwave checkout session initialized.",
+                ]);
+            } catch (\Throwable $e) {
+                $subscription->update(['status' => 'failed', 'metadata' => ['error' => $e->getMessage()]]);
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 400);
+            }
         }
 
         return response()->json(["success" => false, "message" => "Invalid gateway."], 400);
@@ -1048,7 +1056,7 @@ class SubscriptionController extends Controller
      */
     private function generateFlutterwaveLink(Subscription $sub, float $amount, string $currency, string $username, string $phone): string
     {
-        // 1. If admin configured a custom Flutterwave Hosted Payment Link (e.g. from Flutterwave Dashboard > Payment Links)
+        // 1. If admin configured an Official Flutterwave Hosted Payment Link (100% Hosted by Flutterwave - ZERO backend exposure)
         $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
         if (!empty($paymentLinkUrl) && filter_var($paymentLinkUrl, FILTER_VALIDATE_URL)) {
             $sep = str_contains($paymentLinkUrl, '?') ? '&' : '?';
@@ -1061,53 +1069,10 @@ class SubscriptionController extends Controller
             return $paymentLinkUrl . $sep . $params;
         }
 
-        $auth = $this->resolveFlutterwaveAuth();
-        $token = $auth['token'] ?? '';
-        $callbackUrl = route('flutterwave.checkout.callback', ['reference' => $sub->reference]);
-        $cleanPhone = preg_replace('/\D/', '', $phone);
         $email = strtolower(Str::slug($username ?: 'cinephile')) . '@moviecat.app';
+        $cleanPhone = preg_replace('/\D/', '', $phone);
 
-        // 2. Dynamic v4 Hosted Payment via f4bexperience.flutterwave.com/payments
-        if (!empty($token)) {
-            try {
-                $payload = [
-                    'tx_ref' => $sub->reference,
-                    'amount' => $amount,
-                    'currency' => $currency ?: 'KES',
-                    'redirect_url' => $callbackUrl,
-                    'customer' => [
-                        'email' => $email,
-                        'name' => $username ?: 'MovieCat User',
-                        'phonenumber' => $cleanPhone ?: '254700000000',
-                    ],
-                    'customizations' => [
-                        'title' => 'MovieCat VIP Pass',
-                        'description' => 'Unlimited Offline Vault & Streaming',
-                        'logo' => 'https://moviecat.djstube.com/icon.png',
-                    ],
-                ];
-
-                $v4Res = Http::withHeaders([
-                    'Authorization' => 'Bearer ' . $token,
-                    'Accept' => 'application/json',
-                    'Content-Type' => 'application/json',
-                    'X-Trace-Id' => (string)Str::uuid(),
-                ])->withOptions($this->fastCurlOptions())->timeout(10)->post('https://f4bexperience.flutterwave.com/payments', $payload);
-
-                if ($v4Res->successful()) {
-                    $link = $v4Res->json('data.link') ?? $v4Res->json('data.redirect_url');
-                    if ($link) {
-                        return $link;
-                    }
-                } else {
-                    Log::warning('Flutterwave v4 /payments failed: ' . $v4Res->body());
-                }
-            } catch (\Throwable $e) {
-                Log::warning('Flutterwave v4 /payments exception: ' . $e->getMessage());
-            }
-        }
-
-        // 3. Fallback to v3 Hosted Payment if FLWSECK secret key is configured
+        // 2. Dynamic v3 Hosted Checkout if FLWSECK secret key is configured (redirect stays on Flutterwave domain)
         $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
         if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
             try {
@@ -1119,7 +1084,7 @@ class SubscriptionController extends Controller
                     'tx_ref' => $sub->reference,
                     'amount' => $amount,
                     'currency' => $currency ?: 'KES',
-                    'redirect_url' => $callbackUrl,
+                    'redirect_url' => 'https://flutterwave.com',
                     'customer' => [
                         'email' => $email,
                         'name' => $username ?: 'MovieCat User',
@@ -1136,23 +1101,36 @@ class SubscriptionController extends Controller
                     if ($link) {
                         return $link;
                     }
+                } else {
+                    Log::warning('Flutterwave v3 /payments failed: ' . $v3Res->body());
                 }
             } catch (\Throwable $e) {
                 Log::warning('Flutterwave v3 /payments exception: ' . $e->getMessage());
             }
         }
 
-        // 4. Default checkout URL fallback
-        return url('/checkout/flutterwave/' . urlencode($sub->reference));
+        // 3. DO NOT expose the backend domain (moviecat.djstube.com) to users!
+        throw new \RuntimeException('Flutterwave hosted checkout link is not configured. Please paste your Flutterwave Payment Link in Admin Dashboard > Settings > Payment Gateway.');
     }
 
     /**
-     * Renders the hosted MovieCat x Flutterwave v4 Checkout UI
+     * Renders the hosted MovieCat x Flutterwave Checkout - redirects immediately to official Flutterwave
      */
     public function showFlutterwaveV4Checkout(string $reference)
     {
         $sub = Subscription::where('reference', $reference)->firstOrFail();
-        return view('checkout.flutterwave', compact('sub'));
+        $paymentLinkUrl = trim((string)AppSetting::get('flutterwave_payment_link', ''));
+        if (!empty($paymentLinkUrl) && filter_var($paymentLinkUrl, FILTER_VALIDATE_URL)) {
+            $sep = str_contains($paymentLinkUrl, '?') ? '&' : '?';
+            $params = http_build_query([
+                'tx_ref' => $sub->reference,
+                'amount' => $sub->amount,
+                'currency' => $sub->currency ?: 'KES',
+                'email' => strtolower(Str::slug($sub->username ?: 'moviecat')) . '@moviecat.app',
+            ]);
+            return redirect()->away($paymentLinkUrl . $sep . $params);
+        }
+        return redirect()->away('https://flutterwave.com');
     }
 
     /**

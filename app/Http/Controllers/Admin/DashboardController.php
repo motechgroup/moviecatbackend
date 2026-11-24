@@ -1908,6 +1908,8 @@ class DashboardController extends Controller
             'flutterwave_version' => AppSetting::get('flutterwave_version', 'v4'),
             'flutterwave_client_id' => AppSetting::get('flutterwave_client_id', '41b13e0a-1bc2-42a6-a991-47cfc2e28ab3'),
             'flutterwave_client_secret' => AppSetting::get('flutterwave_client_secret', 'zWMMoEwv6Jk89Itc2GDC3gpSBjdn6eO3FXREbVqhxz0akkB65yK8LTiCtLkedrT5mDcn3d8Nkt9OAaL5EyjnAS'),
+            'flutterwave_secret_key' => AppSetting::get('flutterwave_secret_key', ''),
+            'flutterwave_public_key' => AppSetting::get('flutterwave_public_key', ''),
             'flutterwave_encryption_key' => (function () {
                 $ek = (string)AppSetting::get('flutterwave_encryption_key', '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=');
                 return (empty($ek) || str_starts_with($ek, 'FLWSECK_TEST')) ? '6e5uIDm7XcmrU8mUeM5oJT05NZAJPzTS4lddbF2o0V0=' : $ek;
