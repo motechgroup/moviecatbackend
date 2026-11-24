@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController as AdminAuthController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\SecurityController;
 use App\Http\Controllers\Api\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 
@@ -61,6 +62,12 @@ Route::prefix('admin')->group(function () {
         Route::get('/downloads', [DashboardController::class, 'downloads'])->name('admin.downloads.index');
         Route::post('/downloads/toggle', [DashboardController::class, 'toggleDownloads'])->name('admin.downloads.toggle');
         Route::post('/wipe-mock-data', [DashboardController::class, 'wipeMockData'])->name('admin.wipe-mock');
+
+        // Security Shield & Intrusion Prevention (WAF)
+        Route::get('/security', [SecurityController::class, 'index'])->name('admin.security.index');
+        Route::post('/security/block', [SecurityController::class, 'blockIp'])->name('admin.security.block');
+        Route::delete('/security/unblock/{id}', [SecurityController::class, 'unblockIp'])->name('admin.security.unblock');
+        Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('admin.security.clear-logs');
 
         // Client App Error Telemetry Logs
         Route::get('/errors', [DashboardController::class, 'errors'])->name('admin.errors.index');
