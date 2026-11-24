@@ -1102,13 +1102,18 @@ class SubscriptionController extends Controller
 
         // 2. Dynamic v3 Hosted Checkout if FLWSECK secret key is configured (redirect stays on Flutterwave domain)
         $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
-        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+        $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
+        if ((empty($secretKey) || !str_starts_with(strtoupper($secretKey), 'FLWSECK')) && str_starts_with(strtoupper($clientSecret), 'FLWSECK')) {
+            $secretKey = $clientSecret;
+        }
+
+        if (!empty($secretKey) && str_starts_with(strtoupper($secretKey), 'FLWSECK')) {
             try {
                 $v3Res = Http::withHeaders([
                     'Authorization' => 'Bearer ' . $secretKey,
                     'Accept' => 'application/json',
                     'Content-Type' => 'application/json',
-                ])->withOptions($this->fastCurlOptions())->timeout(10)->post('https://api.flutterwave.com/v3/payments', [
+                ])->withOptions($this->fastCurlOptions())->timeout(20)->post('https://api.flutterwave.com/v3/payments', [
                     'tx_ref' => $sub->reference,
                     'amount' => $amount,
                     'currency' => $currency ?: 'KES',
@@ -1129,11 +1134,16 @@ class SubscriptionController extends Controller
                     if ($link) {
                         return $link;
                     }
-                } else {
-                    Log::warning('Flutterwave v3 /payments failed: ' . $v3Res->body());
                 }
+
+                $flwMsg = $v3Res->json('message') ?: ('HTTP ' . $v3Res->status());
+                Log::warning('Flutterwave v3 /payments failed: ' . $v3Res->body());
+                throw new \RuntimeException('Flutterwave checkout error: ' . $flwMsg);
+            } catch (\RuntimeException $re) {
+                throw $re;
             } catch (\Throwable $e) {
                 Log::warning('Flutterwave v3 /payments exception: ' . $e->getMessage());
+                throw new \RuntimeException('Could not reach Flutterwave right now. Please try again in a moment.');
             }
         }
 
@@ -1484,7 +1494,11 @@ class SubscriptionController extends Controller
 
         // 2. Verify by transaction reference on Flutterwave v3 API (requires FLWSECK secret key)
         $secretKey = trim((string)AppSetting::get('flutterwave_secret_key', env('FLUTTERWAVE_SECRET_KEY', '')));
-        if (!empty($secretKey) && str_starts_with($secretKey, 'FLWSECK')) {
+        $clientSecret = trim((string)AppSetting::get('flutterwave_client_secret', env('FLUTTERWAVE_CLIENT_SECRET', '')));
+        if ((empty($secretKey) || !str_starts_with(strtoupper($secretKey), 'FLWSECK')) && str_starts_with(strtoupper($clientSecret), 'FLWSECK')) {
+            $secretKey = $clientSecret;
+        }
+        if (!empty($secretKey) && str_starts_with(strtoupper($secretKey), 'FLWSECK')) {
             try {
                 $verifyRes = Http::withToken($secretKey)
                     ->withOptions($this->fastCurlOptions())

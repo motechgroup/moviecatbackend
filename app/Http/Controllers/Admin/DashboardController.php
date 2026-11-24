@@ -1971,12 +1971,12 @@ class DashboardController extends Controller
         AppSetting::set('gateway_flutterwave_enabled', (bool)$request->has('gateway_flutterwave_enabled'), 'gateways');
         if ($request->has('flutterwave_payment_link')) AppSetting::set('flutterwave_payment_link', trim($request->input('flutterwave_payment_link')), 'flutterwave');
         if ($request->has('flutterwave_version')) AppSetting::set('flutterwave_version', trim($request->input('flutterwave_version')), 'flutterwave');
-        if ($request->has('flutterwave_client_id')) AppSetting::set('flutterwave_client_id', trim($request->input('flutterwave_client_id')), 'flutterwave');
-        if ($request->has('flutterwave_client_secret')) AppSetting::set('flutterwave_client_secret', trim($request->input('flutterwave_client_secret')), 'flutterwave');
+        if ($request->filled('flutterwave_client_id')) AppSetting::set('flutterwave_client_id', trim($request->input('flutterwave_client_id')), 'flutterwave');
+        if ($request->filled('flutterwave_client_secret')) AppSetting::set('flutterwave_client_secret', trim($request->input('flutterwave_client_secret')), 'flutterwave');
         if ($request->has('flutterwave_secret_hash')) AppSetting::set('flutterwave_secret_hash', trim($request->input('flutterwave_secret_hash')), 'flutterwave');
-        if ($request->has('flutterwave_public_key')) AppSetting::set('flutterwave_public_key', trim($request->input('flutterwave_public_key')), 'flutterwave');
-        if ($request->has('flutterwave_secret_key')) AppSetting::set('flutterwave_secret_key', trim($request->input('flutterwave_secret_key')), 'flutterwave');
-        if ($request->has('flutterwave_encryption_key')) AppSetting::set('flutterwave_encryption_key', trim($request->input('flutterwave_encryption_key')), 'flutterwave');
+        if ($request->filled('flutterwave_public_key')) AppSetting::set('flutterwave_public_key', trim($request->input('flutterwave_public_key')), 'flutterwave');
+        if ($request->filled('flutterwave_secret_key')) AppSetting::set('flutterwave_secret_key', trim($request->input('flutterwave_secret_key')), 'flutterwave');
+        if ($request->filled('flutterwave_encryption_key')) AppSetting::set('flutterwave_encryption_key', trim($request->input('flutterwave_encryption_key')), 'flutterwave');
         AppSetting::set('flutterwave_live', (bool)$request->has('flutterwave_live'), 'flutterwave');
 
         AppSetting::set('vault_sub_week_enabled', (bool)$request->has('vault_sub_week_enabled'), 'subscription');
