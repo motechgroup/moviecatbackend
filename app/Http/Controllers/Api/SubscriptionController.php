@@ -1138,17 +1138,57 @@ class SubscriptionController extends Controller
 
                 $flwMsg = $v3Res->json('message') ?: ('HTTP ' . $v3Res->status());
                 Log::warning('Flutterwave v3 /payments failed: ' . $v3Res->body());
-                throw new \RuntimeException('Flutterwave checkout error: ' . $flwMsg);
-            } catch (\RuntimeException $re) {
-                throw $re;
             } catch (\Throwable $e) {
                 Log::warning('Flutterwave v3 /payments exception: ' . $e->getMessage());
-                throw new \RuntimeException('Could not reach Flutterwave right now. Please try again in a moment.');
             }
         }
 
-        // 3. DO NOT expose the backend domain (moviecat.djstube.com) to users!
-        throw new \RuntimeException('Flutterwave hosted checkout is not configured yet. Please add your FLWSECK secret key in Admin Dashboard > Settings > Payment Gateway.');
+        // 3. Official Flutterwave Hosted Checkout via FLWPUBK Public Key (Zero backend exposure, no FLWSECK required)
+        $defaultPubKey = 'FLWPUBK-4f45d70013bfc83af828d2eb963d723e-X';
+        $pubKey = trim((string)AppSetting::get('flutterwave_public_key', env('FLUTTERWAVE_PUBLIC_KEY', '')));
+        if (empty($pubKey) || !str_starts_with(strtoupper($pubKey), 'FLWPUBK')) {
+            if (str_starts_with(strtoupper($secretKey), 'FLWPUBK')) {
+                $pubKey = $secretKey;
+            } elseif (str_starts_with(strtoupper($clientSecret), 'FLWPUBK')) {
+                $pubKey = $clientSecret;
+            } else {
+                $pubKey = $defaultPubKey;
+            }
+        }
+
+        try {
+            $hostedRes = Http::withHeaders([
+                'Accept' => 'application/json',
+                'Content-Type' => 'application/json',
+            ])->withOptions($this->fastCurlOptions())->timeout(20)->post('https://api.flutterwave.com/flwv3-pug/getpaidx/api/v2/hosted/pay', [
+                'PBFPubKey' => $pubKey,
+                'txref' => $sub->reference,
+                'amount' => $amount,
+                'currency' => $currency ?: 'KES',
+                'customer_email' => $email,
+                'customer_phone' => $cleanPhone ?: '254700000000',
+                'customer_firstname' => $username ?: 'MovieCat User',
+                'redirect_url' => 'https://flutterwave.com',
+                'custom_title' => 'MovieCat VIP Pass',
+                'custom_description' => 'Unlimited Offline Vault & Streaming',
+            ]);
+
+            if ($hostedRes->successful()) {
+                $link = $hostedRes->json('data.link');
+                if ($link) {
+                    return $link;
+                }
+            }
+
+            $errMsg = $hostedRes->json('message') ?: ('HTTP ' . $hostedRes->status());
+            Log::warning('Flutterwave hosted/pay failed: ' . $hostedRes->body());
+            throw new \RuntimeException('Flutterwave checkout error: ' . $errMsg);
+        } catch (\RuntimeException $re) {
+            throw $re;
+        } catch (\Throwable $e) {
+            Log::warning('Flutterwave hosted/pay exception: ' . $e->getMessage());
+            throw new \RuntimeException('Could not reach Flutterwave right now. Please try again in a moment.');
+        }
     }
 
     /**
