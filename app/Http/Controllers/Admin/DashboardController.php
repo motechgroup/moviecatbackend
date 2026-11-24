@@ -1388,10 +1388,10 @@ class DashboardController extends Controller
                         ? $cityCoords[$cityKey]
                         : ($countryCoords[$code] ?? [-1.2921, 36.8219]);
 
-                    // Deterministic spread so multiple devices in the same country/city fan out cleanly when zoomed in
+                    // Deterministic spread so multiple devices in the same country/city fan out cleanly as location pins
                     $hash = crc32((string)$dev->device_id);
                     $angle = (($hash & 0xFFFF) / 65535.0) * 2 * M_PI;
-                    $radius = (((($hash >> 16) & 0x7FFF) / 32767.0) ** 0.65) * ($hasCityCoord ? 0.16 : 1.15);
+                    $radius = (((($hash >> 16) & 0x7FFF) / 32767.0) ** 0.6) * ($hasCityCoord ? 0.35 : 1.35);
                     $latOffset = sin($angle) * $radius;
                     $lngOffset = cos($angle) * $radius;
 
