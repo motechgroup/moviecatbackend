@@ -1117,7 +1117,7 @@ class SubscriptionController extends Controller
                     'tx_ref' => $sub->reference,
                     'amount' => $amount,
                     'currency' => $currency ?: 'KES',
-                    'redirect_url' => 'https://flutterwave.com',
+                    'redirect_url' => 'moviecat://downloads',
                     'customer' => [
                         'email' => $email,
                         'name' => $username ?: 'MovieCat User',
@@ -1168,7 +1168,7 @@ class SubscriptionController extends Controller
                 'customer_email' => $email,
                 'customer_phone' => $cleanPhone ?: '254700000000',
                 'customer_firstname' => $username ?: 'MovieCat User',
-                'redirect_url' => 'https://flutterwave.com',
+                'redirect_url' => 'moviecat://downloads',
                 'custom_title' => 'MovieCat VIP Pass',
                 'custom_description' => 'Unlimited Offline Vault & Streaming',
             ]);

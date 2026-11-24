@@ -91,7 +91,7 @@ class TestFlutterwaveCommand extends Command
                     'tx_ref' => 'MC_TEST_' . time(),
                     'amount' => 5,
                     'currency' => 'KES',
-                    'redirect_url' => 'https://flutterwave.com',
+                    'redirect_url' => 'moviecat://downloads',
                     'customer' => [
                         'email' => 'test@moviecat.app',
                         'name' => 'MovieCat Tester',
@@ -125,7 +125,7 @@ class TestFlutterwaveCommand extends Command
                     'currency' => 'KES',
                     'customer_email' => 'test@moviecat.app',
                     'customer_firstname' => 'MovieCat Tester',
-                    'redirect_url' => 'https://flutterwave.com',
+                    'redirect_url' => 'moviecat://downloads',
                     'custom_title' => 'MovieCat VIP Pass',
                 ]);
                 if ($hostedRes->successful() && $hostedRes->json('data.link')) {
