@@ -24,6 +24,11 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 relative z-10">
+            <button type="button" onclick="toggleLiveAutoRefresh()" id="btn-live-sync" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-bold transition-all flex items-center gap-2" title="Automatically refreshes live traffic & map pins every 15 seconds while this page is open">
+                <span id="live-sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="live-sync-label">Live Auto-Refresh: ON</span>
+                <span id="live-sync-time" class="text-[10px] font-mono text-emerald-200/80 border-l border-emerald-500/30 pl-2">{{ now()->format('H:i:s') }}</span>
+            </button>
             <a href="{{ route('admin.devices.index') }}" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-xs font-bold transition-all flex items-center gap-1.5">
                 <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
                 <span>Fleet Devices</span>
@@ -47,7 +52,7 @@
                 </div>
             </div>
             <div class="text-3xl font-black text-white mt-2 tracking-tight">
-                {{ $stats['totalCountries'] }} <span class="text-xs text-teal-400 font-mono font-normal">Countries</span>
+                <span id="kpi-total-countries">{{ $stats['totalCountries'] }}</span> <span class="text-xs text-teal-400 font-mono font-normal">Countries</span>
             </div>
             <div class="space-y-1 mt-3 pt-3 border-t border-white/5 text-[11px]">
                 <div class="flex items-center justify-between text-slate-300">
@@ -70,16 +75,16 @@
                 </div>
             </div>
             <div class="text-3xl font-black text-white mt-2 tracking-tight">
-                {{ $stats['totalCities'] }} <span class="text-xs text-cyan-400 font-mono font-normal">Cities</span>
+                <span id="kpi-total-cities">{{ $stats['totalCities'] }}</span> <span class="text-xs text-cyan-400 font-mono font-normal">Cities</span>
             </div>
             <div class="space-y-1 mt-3 pt-3 border-t border-white/5 text-[11px]">
                 <div class="flex items-center justify-between text-slate-300">
                     <span>Active Fleet:</span>
-                    <span class="font-bold text-white font-mono">{{ number_format($stats['totalDevices']) }} devices</span>
+                    <span id="kpi-total-devices" class="font-bold text-white font-mono">{{ number_format($stats['totalDevices']) }} devices</span>
                 </div>
                 <div class="flex items-center justify-between text-slate-400 text-[10px]">
                     <span>Total Audience Sessions:</span>
-                    <span class="font-mono text-slate-300">{{ number_format($stats['totalSessions']) }}</span>
+                    <span id="kpi-total-sessions" class="font-mono text-slate-300">{{ number_format($stats['totalSessions']) }}</span>
                 </div>
             </div>
         </div>
@@ -92,7 +97,7 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
                 </div>
             </div>
-            <div class="text-3xl font-black text-emerald-400 mt-2 tracking-tight">
+            <div id="kpi-total-bandwidth" class="text-3xl font-black text-emerald-400 mt-2 tracking-tight">
                 {{ $stats['totalBandwidth'] }}
             </div>
             <div class="space-y-1 mt-3 pt-3 border-t border-white/5 text-[11px]">
@@ -367,12 +372,12 @@
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span class="text-slate-400 font-semibold">Realtime Online:</span>
-                    <span class="font-black text-white font-mono">{{ number_format($stats['onlineNowDevices'] ?? 0) }}</span>
+                    <span id="realtime-online-count" class="font-black text-white font-mono">{{ number_format($stats['onlineNowDevices'] ?? 0) }}</span>
                 </div>
                 <span class="text-white/15">|</span>
                 <div class="flex items-center gap-2">
                     <span class="text-slate-400 font-semibold">Active (24h):</span>
-                    <span class="font-bold text-cyan-300 font-mono">{{ number_format($stats['activeTodayDevices'] ?? 0) }} users</span>
+                    <span id="realtime-active-24h" class="font-bold text-cyan-300 font-mono">{{ number_format($stats['activeTodayDevices'] ?? 0) }} users</span>
                 </div>
             </div>
 
@@ -851,9 +856,76 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const mapCountries = @json($countries);
-    const mapDevices = @json($mapDevices ?? []);
+    let mapCountries = @json($countries);
+    let mapDevices = @json($mapDevices ?? []);
     const dailyTrend = @json($dailyTrafficTrend ?? []);
+    const liveTrafficUrl = @json(route('admin.traffic.index') . '?live=1');
+    let liveAutoRefreshEnabled = true;
+
+    window.toggleLiveAutoRefresh = function () {
+        liveAutoRefreshEnabled = !liveAutoRefreshEnabled;
+        const btn = document.getElementById('btn-live-sync');
+        const dot = document.getElementById('live-sync-dot');
+        const label = document.getElementById('live-sync-label');
+        if (liveAutoRefreshEnabled) {
+            if (btn) btn.className = 'px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-bold transition-all flex items-center gap-2';
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+            if (label) label.textContent = 'Live Auto-Refresh: ON';
+            fetchLiveTraffic();
+        } else {
+            if (btn) btn.className = 'px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 border border-white/10 text-xs font-bold transition-all flex items-center gap-2';
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+            if (label) label.textContent = 'Live Auto-Refresh: PAUSED';
+        }
+    };
+
+    async function fetchLiveTraffic() {
+        if (!liveAutoRefreshEnabled || document.visibilityState !== 'visible') return;
+        try {
+            const res = await fetch(liveTrafficUrl, {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                cache: 'no-store',
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.countries)) mapCountries = data.countries;
+            if (Array.isArray(data.mapDevices)) mapDevices = data.mapDevices;
+            if (data.stats) {
+                const s = data.stats;
+                const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+                setText('kpi-total-countries', Number(s.totalCountries || 0).toLocaleString());
+                setText('kpi-total-cities', Number(s.totalCities || 0).toLocaleString());
+                setText('kpi-total-devices', `${Number(s.totalDevices || 0).toLocaleString()} devices`);
+                setText('kpi-total-sessions', Number(s.totalSessions || 0).toLocaleString());
+                setText('kpi-total-bandwidth', s.totalBandwidth || '0 B');
+                setText('realtime-online-count', Number(s.onlineNowDevices || 0).toLocaleString());
+                setText('realtime-active-24h', `${Number(s.activeTodayDevices || 0).toLocaleString()} users`);
+
+                const allBtn = document.getElementById('btn-filter-all');
+                if (allBtn) allBtn.textContent = `All (${Number(s.totalDevices || 0).toLocaleString()})`;
+                const onlineBtn = document.getElementById('btn-filter-online');
+                if (onlineBtn) {
+                    const span = onlineBtn.querySelector('span:last-child');
+                    if (span) span.textContent = `Online (${Number(s.onlineNowDevices || 0).toLocaleString()})`;
+                }
+            }
+            if (data.updatedAt) {
+                const tEl = document.getElementById('live-sync-time');
+                if (tEl) tEl.textContent = data.updatedAt;
+            }
+            renderMapLayers();
+        } catch (e) {
+            // Silently ignore transient network hiccups
+        }
+    }
+
+    // Automatically refresh live traffic & map pins every 15 seconds while tab is open
+    setInterval(fetchLiveTraffic, 15000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && liveAutoRefreshEnabled) {
+            fetchLiveTraffic();
+        }
+    });
 
     let activeFilter = 'all';
     let forceShowDevices = false;

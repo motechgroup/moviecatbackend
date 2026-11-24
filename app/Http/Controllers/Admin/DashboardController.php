@@ -1168,7 +1168,7 @@ class DashboardController extends Controller
     }
 
     // 6. Users Region & Traffic Module
-    public function traffic(Request $request): View
+    public function traffic(Request $request): View|\Illuminate\Http\JsonResponse
     {
         $this->syncMissingDevices();
 
@@ -1485,6 +1485,15 @@ class DashboardController extends Controller
             $mapDevices = collect();
             $dailyTrafficTrend = collect();
             $trafficDevices = new LengthAwarePaginator([], 0, 25);
+        }
+
+        if ($request->boolean('live') || $request->wantsJson()) {
+            return response()->json([
+                'stats' => $stats,
+                'countries' => $countries,
+                'mapDevices' => $mapDevices,
+                'updatedAt' => now()->format('H:i:s'),
+            ]);
         }
 
         return view('admin.traffic', compact('stats', 'countries', 'topCities', 'mapDevices', 'dailyTrafficTrend', 'trafficDevices'));
