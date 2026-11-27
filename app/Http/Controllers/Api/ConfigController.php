@@ -16,9 +16,14 @@ class ConfigController extends Controller
         $deviceId = $request->header("X-Device-Id", $request->query("device_id"));
         $username = $request->header("X-Username", $request->query("username"));
 
+        $rawAndroidBanner = (string)AppSetting::get("admob_android_banner_id", "ca-app-pub-6725687905795161/5043787462");
+        if (empty($rawAndroidBanner) || $rawAndroidBanner === "ca-app-pub-6725687905795161/2199152801" || str_starts_with($rawAndroidBanner, "ca-app-pub-3940256099942544/")) {
+            $rawAndroidBanner = "ca-app-pub-6725687905795161/5043787462";
+        }
+
         $bannerId = $platform === "ios"
             ? AppSetting::get("admob_ios_banner_id", "ca-app-pub-3940256099942544/2934735716")
-            : AppSetting::get("admob_android_banner_id", "ca-app-pub-3940256099942544/6300978111");
+            : $rawAndroidBanner;
 
         $interstitialId = $platform === "ios"
             ? AppSetting::get("admob_ios_interstitial_id", "ca-app-pub-3940256099942544/4411468910")

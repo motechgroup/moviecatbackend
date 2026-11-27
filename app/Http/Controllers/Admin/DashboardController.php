@@ -827,7 +827,14 @@ class DashboardController extends Controller
         $settings = [
             'ads_enabled' => $adsEnabled,
             'moviecat_ads_enabled' => $movieCatAdsEnabled,
-            'admob_android_banner_id' => AppSetting::get('admob_android_banner_id', 'ca-app-pub-6725687905795161/2199152801'),
+            'admob_android_banner_id' => (function () {
+                $b = (string)AppSetting::get('admob_android_banner_id', 'ca-app-pub-6725687905795161/5043787462');
+                if (empty($b) || $b === 'ca-app-pub-6725687905795161/2199152801' || str_starts_with($b, 'ca-app-pub-3940256099942544/')) {
+                    $b = 'ca-app-pub-6725687905795161/5043787462';
+                    AppSetting::set('admob_android_banner_id', $b, 'admob');
+                }
+                return $b;
+            })(),
             'admob_android_interstitial_id' => AppSetting::get('admob_android_interstitial_id', 'ca-app-pub-6725687905795161/7159388334'),
             'admob_android_rewarded_id' => AppSetting::get('admob_android_rewarded_id', 'ca-app-pub-3940256099942544/5224354917'),
             'admob_ios_banner_id' => AppSetting::get('admob_ios_banner_id', 'ca-app-pub-3940256099942544/2934735716'),
