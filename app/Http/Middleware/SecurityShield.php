@@ -19,8 +19,8 @@ class SecurityShield
     {
         $ip = $this->resolveIp($request);
 
-        // Allow local loopback & authenticated admin managing the security panel
-        if (in_array($ip, ['127.0.0.1', '::1'], true)) {
+        // Allow local loopback & public crawler verification files (AdMob app-ads.txt & robots.txt)
+        if (in_array($ip, ['127.0.0.1', '::1'], true) || ($request->isMethod('GET') && $request->is('app-ads.txt', 'robots.txt'))) {
             return $next($request);
         }
 

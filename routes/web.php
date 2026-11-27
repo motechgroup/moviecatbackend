@@ -14,6 +14,14 @@ Route::get('/', function () {
     return redirect()->route('admin.login');
 })->name('home');
 
+// Google AdMob app-ads.txt Verification Endpoint
+Route::get('/app-ads.txt', function () {
+    return response("google.com, pub-6725687905795161, DIRECT, f08c47fec0942fa0\n", 200, [
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+})->name('admob.app-ads');
+
 // Public Flutterwave v4 Checkout Routes (Mobile Money & AES-256-GCM Card Processing)
 Route::get('/checkout/flutterwave/{reference}', [SubscriptionController::class, 'showFlutterwaveV4Checkout'])
     ->name('flutterwave.checkout.show');
