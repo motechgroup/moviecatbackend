@@ -704,6 +704,8 @@ class DashboardController extends Controller
                     $query->where('status', 'completed');
                 } elseif ($status === 'downloading') {
                     $query->where('status', 'downloading');
+                } elseif ($status === 'failed') {
+                    $query->where('status', 'failed');
                 } elseif ($status === 'all_vault') {
                     $query->whereIn('status', ['completed', 'offline_watched']);
                 }
@@ -735,6 +737,7 @@ class DashboardController extends Controller
             $completedCount = DownloadEvent::whereIn('status', ['completed', 'offline_watched'])->count();
             $offlineWatchedCount = DownloadEvent::where('status', 'offline_watched')->count();
             $activeDownloadingCount = DownloadEvent::where('status', 'downloading')->count();
+            $failedCount = DownloadEvent::where('status', 'failed')->count();
             $totalBytes = (int)DownloadEvent::whereIn('status', ['completed', 'offline_watched'])->sum('file_size_bytes');
             $uniqueVaultDevices = DownloadEvent::distinct('device_id')->count('device_id');
             $offlineConversionRate = $completedCount > 0 ? round(($offlineWatchedCount / $completedCount) * 100, 1) : 0;
@@ -744,11 +747,108 @@ class DashboardController extends Controller
             $moviePct = $totalType > 0 ? round(($movieDownloads / $totalType) * 100, 1) : 50;
             $tvPct = $totalType > 0 ? round(($tvDownloads / $totalType) * 100, 1) : 50;
 
+            // Failed Downloads Diagnostics & Resolution Breakdown
+            $failedDownloads = DownloadEvent::with('device')
+                ->where('status', 'failed')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('created_at')
+                ->take(20)
+                ->get()
+                ->map(function ($item) {
+                    $item->formatted_total_size = isset($item->total_bytes) && (int)$item->total_bytes > 0
+                        ? $this->formatBytes((int)$item->total_bytes)
+                        : null;
+                    return $item;
+                });
+
+            $failedByResolution = DownloadEvent::select([
+                    DB::raw("COALESCE(NULLIF(quality, ''), 'Unknown') as quality"),
+                    DB::raw('count(*) as fail_count'),
+                ])
+                ->where('status', 'failed')
+                ->groupBy('quality')
+                ->orderByDesc('fail_count')
+                ->get();
+
+            // Missing & Unplayable Titles Watchlist (aggregated from structured telemetry in app_errors)
+            $unplayableRaw = AppError::whereIn('error_type', [
+                    'missing_stream',
+                    'unplayable_stream',
+                    'missing_title',
+                    'unplayable_title',
+                ])
+                ->where('resolved', false)
+                ->orderByDesc('created_at')
+                ->take(200)
+                ->get();
+
+            $unplayableGrouped = [];
+            foreach ($unplayableRaw as $err) {
+                $meta = is_array($err->metadata) ? $err->metadata : [];
+                $title = trim((string)($meta['title'] ?? ''));
+                if ($title === '') {
+                    // Fallback: extract title prefix before colon in error_message
+                    $parts = explode(':', (string)$err->error_message, 2);
+                    $title = trim($parts[0] ?? 'Unknown Title');
+                }
+                $mediaType = $meta['media_type'] ?? 'movie';
+                $season = isset($meta['season']) ? (int)$meta['season'] : null;
+                $episode = isset($meta['episode']) ? (int)$meta['episode'] : null;
+                $groupKey = strtolower($title) . '|' . $mediaType . '|' . ($season ?? '') . '|' . ($episode ?? '');
+
+                if (!isset($unplayableGrouped[$groupKey])) {
+                    $unplayableGrouped[$groupKey] = [
+                        'title' => $title,
+                        'media_type' => $mediaType,
+                        'media_id' => $meta['media_id'] ?? null,
+                        'year' => $meta['year'] ?? null,
+                        'season' => $season,
+                        'episode' => $episode,
+                        'issue_type' => $err->error_type,
+                        'report_count' => 0,
+                        'devices' => [],
+                        'resolutions' => [],
+                        'last_reason' => (string)($meta['reason'] ?? $err->error_message),
+                        'last_reported_at' => $err->created_at,
+                    ];
+                }
+                $unplayableGrouped[$groupKey]['report_count']++;
+                if ($err->device_id) {
+                    $unplayableGrouped[$groupKey]['devices'][$err->device_id] = true;
+                }
+                if (!empty($meta['quality'])) {
+                    $unplayableGrouped[$groupKey]['resolutions'][(string)$meta['quality']] = true;
+                }
+            }
+
+            $unplayableTitles = collect($unplayableGrouped)
+                ->map(function (array $row) {
+                    return (object)[
+                        'title' => $row['title'],
+                        'media_type' => $row['media_type'],
+                        'media_id' => $row['media_id'],
+                        'year' => $row['year'],
+                        'season' => $row['season'],
+                        'episode' => $row['episode'],
+                        'issue_type' => $row['issue_type'],
+                        'report_count' => $row['report_count'],
+                        'affected_devices' => count($row['devices']),
+                        'resolutions' => array_keys($row['resolutions']),
+                        'last_reason' => $row['last_reason'],
+                        'last_reported_at' => $row['last_reported_at'],
+                    ];
+                })
+                ->sortByDesc('report_count')
+                ->take(25)
+                ->values();
+
             $stats = [
                 'total' => $totalEvents,
                 'completed' => $completedCount,
                 'offlineWatched' => $offlineWatchedCount,
                 'activeDownloading' => $activeDownloadingCount,
+                'failed' => $failedCount,
+                'unplayableCount' => $unplayableTitles->count(),
                 'totalData' => $this->formatBytes($totalBytes),
                 'uniqueDevices' => $uniqueVaultDevices,
                 'offlineConversionRate' => $offlineConversionRate,
@@ -789,15 +889,28 @@ class DashboardController extends Controller
             $downloads = new LengthAwarePaginator([], 0, 25);
             $stats = [
                 'total' => 0, 'completed' => 0, 'offlineWatched' => 0, 'activeDownloading' => 0,
+                'failed' => 0, 'unplayableCount' => 0,
                 'totalData' => '0 MB', 'uniqueDevices' => 0, 'offlineConversionRate' => 0,
                 'moviePct' => 50, 'tvPct' => 50, 'movieDownloads' => 0, 'tvDownloads' => 0,
             ];
             $topTitles = collect();
             $recentOfflineActivity = collect();
+            $failedDownloads = collect();
+            $failedByResolution = collect();
+            $unplayableTitles = collect();
         }
 
         $downloadsEnabled = (bool)AppSetting::get('feature_downloads_enabled', true);
-        return view('admin.downloads', compact('downloads', 'stats', 'topTitles', 'recentOfflineActivity', 'downloadsEnabled'));
+        return view('admin.downloads', compact(
+            'downloads',
+            'stats',
+            'topTitles',
+            'recentOfflineActivity',
+            'failedDownloads',
+            'failedByResolution',
+            'unplayableTitles',
+            'downloadsEnabled'
+        ));
     }
 
     // 5. AdMob Monetization Page

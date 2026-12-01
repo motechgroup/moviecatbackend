@@ -63,7 +63,7 @@
     </div>
 
     <!-- KPI METRICS ROW -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+    <div class="grid grid-cols-2 lg:grid-cols-6 gap-4">
         <!-- 1. Total Downloads Stored -->
         <div class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-white/5 flex flex-col justify-between">
             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Vault Files Stored</div>
@@ -82,26 +82,35 @@
             </div>
         </div>
 
-        <!-- 3. Total Storage Consumed -->
+        <!-- 3. Failed Downloads -->
+        <a href="{{ route('admin.downloads.index', ['status' => 'failed']) }}" class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-rose-500/20 hover:border-rose-500/50 transition-all flex flex-col justify-between group">
+            <div class="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Failed Downloads</div>
+            <div class="text-3xl font-black text-rose-400 mt-1">{{ number_format($stats['failed'] ?? 0) }}</div>
+            <div class="text-[11px] text-rose-300/80 mt-2 font-mono group-hover:text-rose-300">
+                <span>Click to inspect &rarr;</span>
+            </div>
+        </a>
+
+        <!-- 4. Missing / Unplayable Titles -->
+        <a href="#unplayable-watchlist" class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-amber-500/20 hover:border-amber-500/50 transition-all flex flex-col justify-between group">
+            <div class="text-[10px] font-bold text-amber-400 uppercase tracking-wider">Missing / Unplayable</div>
+            <div class="text-3xl font-black text-amber-400 mt-1">{{ number_format($stats['unplayableCount'] ?? 0) }}</div>
+            <div class="text-[11px] text-amber-300/80 mt-2 font-mono group-hover:text-amber-300">
+                <span>View watchlist &darr;</span>
+            </div>
+        </a>
+
+        <!-- 5. Total Storage Consumed -->
         <div class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-white/5 flex flex-col justify-between">
             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Storage Footprint</div>
             <div class="text-3xl font-black text-sky-400 mt-1">{{ $stats['totalData'] }}</div>
             <div class="text-[11px] text-slate-400 mt-2 font-mono">
-                <span>Cached on user devices</span>
+                <span>{{ number_format($stats['uniqueDevices']) }} device vaults</span>
             </div>
         </div>
 
-        <!-- 4. Device Vaults -->
+        <!-- 6. Content Format Mix -->
         <div class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-white/5 flex flex-col justify-between">
-            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Device Vaults</div>
-            <div class="text-3xl font-black text-purple-400 mt-1">{{ number_format($stats['uniqueDevices']) }}</div>
-            <div class="text-[11px] text-slate-400 mt-2 font-mono">
-                <span>Unique mobile devices</span>
-            </div>
-        </div>
-
-        <!-- 5. Content Format Mix -->
-        <div class="p-5 rounded-3xl glass-panel relative overflow-hidden border border-white/5 flex flex-col justify-between col-span-2 lg:col-span-1">
             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Format Distribution</div>
             <div class="flex items-center gap-2 mt-1">
                 <span class="text-xs font-bold text-sky-400">Movies {{ $stats['moviePct'] }}%</span>
@@ -198,6 +207,7 @@
                     <option value="offline_watched" {{ request('status') === 'offline_watched' ? 'selected' : '' }}>Watched Offline Only</option>
                     <option value="completed" {{ request('status') === 'completed' ? 'selected' : '' }}>Stored in Vault Only</option>
                     <option value="downloading" {{ request('status') === 'downloading' ? 'selected' : '' }}>Downloading Only</option>
+                    <option value="failed" {{ request('status') === 'failed' ? 'selected' : '' }}>Failed Downloads Only</option>
                     <option value="all_vault" {{ request('status') === 'all_vault' ? 'selected' : '' }}>All Active Vault Items</option>
                 </select>
 
@@ -316,6 +326,18 @@
                                         <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
                                         Downloading
                                     </span>
+                                @elseif($item->status === 'failed')
+                                    <div class="flex flex-col items-center gap-1">
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/40">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                            Failed{{ isset($item->progress_percent) ? ' at ' . $item->progress_percent . '%' : '' }}
+                                        </span>
+                                        @if(!empty($item->error_message))
+                                            <span class="text-[10px] text-rose-300/80 max-w-[200px] truncate" title="{{ $item->error_message }}">
+                                                {{ $item->error_message }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 @elseif($item->status === 'deleted')
                                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
                                         Deleted from Vault
@@ -366,6 +388,191 @@
                 {{ $downloads->links() }}
             </div>
         @endif
+    </div>
+
+    <!-- FAILED DOWNLOADS DIAGNOSTICS & RESOLUTION BREAKDOWN -->
+    <div id="failed-downloads-panel" class="glass-panel rounded-3xl overflow-hidden border border-rose-500/20 shadow-2xl">
+        <div class="p-5 border-b border-white/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                    <span>Failed Downloads &amp; Resolution Diagnostics</span>
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Exact resolution users attempted to download, % reached before failure, and failure reason.</p>
+            </div>
+            @if(isset($failedByResolution) && $failedByResolution->count() > 0)
+                <div class="flex flex-wrap items-center gap-2">
+                    @foreach($failedByResolution as $resRow)
+                        <span class="px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-500/30 text-[11px] font-mono text-rose-300">
+                            <strong class="text-white">{{ $resRow->quality }}</strong>: {{ $resRow->fail_count }} failed
+                        </span>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-white/[0.02] text-slate-400 font-mono text-[10px] uppercase border-b border-white/5">
+                    <tr>
+                        <th class="py-3 px-4 min-w-[210px]">Title / Episode</th>
+                        <th class="py-3 px-4 text-center">Resolution Tried</th>
+                        <th class="py-3 px-4 text-center min-w-[130px]">% Reached</th>
+                        <th class="py-3 px-4 min-w-[220px]">Failure Reason</th>
+                        <th class="py-3 px-4">User &amp; Device</th>
+                        <th class="py-3 px-4 text-right">Failed At</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5 text-slate-300">
+                    @forelse($failedDownloads ?? [] as $fail)
+                        @php
+                            $pct = isset($fail->progress_percent) ? (int)$fail->progress_percent : 0;
+                        @endphp
+                        <tr class="hover:bg-rose-500/[0.04] transition-colors">
+                            <td class="py-3 px-4">
+                                <div class="font-bold text-white">{{ $fail->title }}</div>
+                                <div class="flex items-center gap-2 mt-0.5 text-[10px]">
+                                    <span class="uppercase font-extrabold {{ $fail->media_type === 'tv' ? 'text-purple-400' : 'text-sky-400' }}">
+                                        {{ $fail->media_type === 'tv' ? 'TV' : 'Movie' }}
+                                    </span>
+                                    @if($fail->season && $fail->episode)
+                                        <span class="font-mono text-amber-400 font-bold">S{{ $fail->season }}:E{{ $fail->episode }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                <span class="px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 font-mono text-xs font-bold text-orange-300">
+                                    {{ $fail->quality ?: 'Unknown' }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="flex items-center justify-between text-[11px] font-mono mb-1">
+                                    <span class="text-rose-400 font-bold">{{ $pct }}%</span>
+                                    <span class="text-slate-500 text-[10px]">
+                                        {{ $fail->formatted_size }}{{ !empty($fail->formatted_total_size) ? ' / ' . $fail->formatted_total_size : '' }}
+                                    </span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                    <div class="h-1.5 rounded-full bg-rose-500" style="width: {{ max(4, min(100, $pct)) }}%"></div>
+                                </div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="text-xs text-rose-300 leading-snug max-w-xs break-words">
+                                    {{ $fail->error_message ?: 'Transfer interrupted mid-download' }}
+                                </div>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="font-semibold text-xs text-slate-200">{{ $fail->device->username ?? 'MovieCat User' }}</div>
+                                <div class="font-mono text-[10px] text-slate-500">{{ substr($fail->device_id, 0, 14) }}...</div>
+                            </td>
+                            <td class="py-3 px-4 text-right font-mono text-[11px] text-slate-400">
+                                {{ $fail->updated_at ? $fail->updated_at->diffForHumans() : ($fail->created_at ? $fail->created_at->diffForHumans() : 'N/A') }}
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="py-10 text-center text-slate-500 text-xs">
+                                No failed downloads recorded yet.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MISSING & UNPLAYABLE TITLES WATCHLIST -->
+    <div id="unplayable-watchlist" class="glass-panel rounded-3xl overflow-hidden border border-amber-500/20 shadow-2xl">
+        <div class="p-5 border-b border-white/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                    <span>Missing &amp; Unplayable Titles Watchlist</span>
+                </h3>
+                <p class="text-xs text-slate-400 mt-0.5">Titles and episodes where mobile clients found zero streams or hit unrecoverable playback failures.</p>
+            </div>
+            <div class="text-xs font-mono text-amber-400">
+                {{ isset($unplayableTitles) ? $unplayableTitles->count() : 0 }} titles flagged
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-white/[0.02] text-slate-400 font-mono text-[10px] uppercase border-b border-white/5">
+                    <tr>
+                        <th class="py-3 px-4 min-w-[220px]">Title / Episode</th>
+                        <th class="py-3 px-4 text-center">Issue Type</th>
+                        <th class="py-3 px-4 text-center">Resolutions Tried</th>
+                        <th class="py-3 px-4 text-center">Reports / Users</th>
+                        <th class="py-3 px-4 min-w-[220px]">Last Reason</th>
+                        <th class="py-3 px-4 text-right">Last Reported</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-white/5 text-slate-300">
+                    @forelse($unplayableTitles ?? [] as $u)
+                        <tr class="hover:bg-amber-500/[0.04] transition-colors">
+                            <td class="py-3 px-4">
+                                <div class="font-bold text-white">
+                                    {{ $u->title }}
+                                    @if(!empty($u->year))
+                                        <span class="text-slate-500 font-normal">({{ $u->year }})</span>
+                                    @endif
+                                </div>
+                                <div class="flex items-center gap-2 mt-0.5 text-[10px]">
+                                    <span class="uppercase font-extrabold {{ $u->media_type === 'tv' ? 'text-purple-400' : 'text-sky-400' }}">
+                                        {{ $u->media_type === 'tv' ? 'TV Series' : 'Movie' }}
+                                    </span>
+                                    @if($u->season && $u->episode)
+                                        <span class="font-mono text-amber-400 font-bold">S{{ $u->season }}:E{{ $u->episode }}</span>
+                                    @endif
+                                    @if(!empty($u->media_id))
+                                        <span class="font-mono text-slate-500">ID: {{ $u->media_id }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                @if($u->issue_type === 'missing_stream' || $u->issue_type === 'missing_title')
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                        Missing Stream
+                                    </span>
+                                @else
+                                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                                        Unplayable
+                                    </span>
+                                @endif
+                            </td>
+                            <td class="py-3 px-4 text-center">
+                                @if(!empty($u->resolutions))
+                                    <div class="flex flex-wrap justify-center gap-1">
+                                        @foreach($u->resolutions as $res)
+                                            <span class="px-2 py-0.5 rounded bg-white/5 border border-white/10 font-mono text-[10px] text-orange-300">{{ $res }}</span>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <span class="text-slate-500 font-mono text-[10px]">All / N/A</span>
+                                @endif
+                            </td>
+                            <td class="py-3 px-4 text-center font-mono">
+                                <span class="text-white font-bold">{{ $u->report_count }}</span>
+                                <span class="text-slate-500">({{ $u->affected_devices }} {{ $u->affected_devices === 1 ? 'device' : 'devices' }})</span>
+                            </td>
+                            <td class="py-3 px-4">
+                                <div class="text-xs text-slate-300 max-w-xs break-words">{{ $u->last_reason }}</div>
+                            </td>
+                            <td class="py-3 px-4 text-right font-mono text-[11px] text-slate-400">
+                                {{ $u->last_reported_at ? $u->last_reported_at->diffForHumans() : 'N/A' }}
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="py-10 text-center text-slate-500 text-xs">
+                                No missing or unplayable titles reported yet.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <!-- LIVE OFFLINE WATCHED FEED -->

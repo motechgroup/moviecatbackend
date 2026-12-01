@@ -19,14 +19,19 @@ class DownloadEvent extends Model
         'season',
         'episode',
         'file_size_bytes',
+        'progress_percent',
+        'total_bytes',
         'quality',
         'status',
+        'error_message',
     ];
 
     protected $casts = [
         'season' => 'integer',
         'episode' => 'integer',
         'file_size_bytes' => 'integer',
+        'progress_percent' => 'integer',
+        'total_bytes' => 'integer',
     ];
 
     public function device(): BelongsTo

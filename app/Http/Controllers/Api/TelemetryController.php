@@ -9,13 +9,14 @@ use App\Models\Device;
 use App\Models\DownloadEvent;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class TelemetryController extends Controller
 {
     public function recordAdEvent(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'ad_type' => 'required|string|in:interstitial,rewarded,banner',
+            'ad_type' => 'required|string|in:interstitial,rewarded,banner,native',
             'event_type' => 'required|string|in:impression,click,failed,dismissed',
             'ad_unit_id' => 'nullable|string',
             'device_id' => 'nullable|string',
@@ -128,6 +129,9 @@ class TelemetryController extends Controller
             'downloads.*.season' => 'nullable|integer',
             'downloads.*.episode' => 'nullable|integer',
             'downloads.*.file_size_bytes' => 'nullable|integer',
+            'downloads.*.total_bytes' => 'nullable|integer',
+            'downloads.*.progress_percent' => 'nullable|integer|min:0|max:100',
+            'downloads.*.error_message' => 'nullable|string|max:500',
             'downloads.*.quality' => 'nullable|string|max:32',
             'downloads.*.status' => 'nullable|string|max:32',
         ]);
@@ -155,8 +159,29 @@ class TelemetryController extends Controller
                 ]);
             }
 
+            $hasFailureCols = Schema::hasColumn('download_events', 'progress_percent');
             $syncedCount = 0;
             foreach ($validated['downloads'] as $item) {
+                $attrs = [
+                    'media_type' => $item['media_type'] ?? 'movie',
+                    'title' => $item['title'],
+                    'poster' => $item['poster'] ?? null,
+                    'file_size_bytes' => $item['file_size_bytes'] ?? 0,
+                    'quality' => $item['quality'] ?? '1080p',
+                    'status' => $item['status'] ?? 'completed',
+                    'created_at' => now(),
+                ];
+                if ($hasFailureCols) {
+                    if (array_key_exists('progress_percent', $item)) {
+                        $attrs['progress_percent'] = $item['progress_percent'];
+                    }
+                    if (array_key_exists('total_bytes', $item)) {
+                        $attrs['total_bytes'] = $item['total_bytes'];
+                    }
+                    if (array_key_exists('error_message', $item)) {
+                        $attrs['error_message'] = $item['error_message'];
+                    }
+                }
                 DownloadEvent::updateOrCreate(
                     [
                         'device_id' => $deviceId,
@@ -164,15 +189,7 @@ class TelemetryController extends Controller
                         'season' => $item['season'] ?? null,
                         'episode' => $item['episode'] ?? null,
                     ],
-                    [
-                        'media_type' => $item['media_type'] ?? 'movie',
-                        'title' => $item['title'],
-                        'poster' => $item['poster'] ?? null,
-                        'file_size_bytes' => $item['file_size_bytes'] ?? 0,
-                        'quality' => $item['quality'] ?? '1080p',
-                        'status' => $item['status'] ?? 'completed',
-                        'created_at' => now(),
-                    ]
+                    $attrs
                 );
                 $syncedCount++;
             }
@@ -200,6 +217,9 @@ class TelemetryController extends Controller
             'season' => 'nullable|integer',
             'episode' => 'nullable|integer',
             'file_size_bytes' => 'nullable|integer',
+            'total_bytes' => 'nullable|integer',
+            'progress_percent' => 'nullable|integer|min:0|max:100',
+            'error_message' => 'nullable|string|max:500',
             'quality' => 'nullable|string|max:32',
             'status' => 'nullable|string|max:32',
         ]);
@@ -227,6 +247,30 @@ class TelemetryController extends Controller
                 ]);
             }
 
+            $attrs = [
+                'media_type' => $validated['media_type'] ?? 'movie',
+                'title' => $validated['title'],
+                'poster' => $validated['poster'] ?? null,
+                'file_size_bytes' => $validated['file_size_bytes'] ?? 0,
+                'quality' => $validated['quality'] ?? '1080p',
+                'status' => $validated['status'] ?? 'completed',
+                'created_at' => now(),
+            ];
+            if (Schema::hasColumn('download_events', 'progress_percent')) {
+                if (array_key_exists('progress_percent', $validated)) {
+                    $attrs['progress_percent'] = $validated['progress_percent'];
+                }
+                if (array_key_exists('total_bytes', $validated)) {
+                    $attrs['total_bytes'] = $validated['total_bytes'];
+                }
+                if (array_key_exists('error_message', $validated)) {
+                    $attrs['error_message'] = $validated['error_message'];
+                } elseif (($validated['status'] ?? null) === 'completed') {
+                    $attrs['progress_percent'] = 100;
+                    $attrs['error_message'] = null;
+                }
+            }
+
             $event = DownloadEvent::updateOrCreate(
                 [
                     'device_id' => $deviceId,
@@ -234,15 +278,7 @@ class TelemetryController extends Controller
                     'season' => $validated['season'] ?? null,
                     'episode' => $validated['episode'] ?? null,
                 ],
-                [
-                    'media_type' => $validated['media_type'] ?? 'movie',
-                    'title' => $validated['title'],
-                    'poster' => $validated['poster'] ?? null,
-                    'file_size_bytes' => $validated['file_size_bytes'] ?? 0,
-                    'quality' => $validated['quality'] ?? '1080p',
-                    'status' => $validated['status'] ?? 'completed',
-                    'created_at' => now(),
-                ]
+                $attrs
             );
 
             return response()->json(['success' => true, 'id' => $event->id]);
