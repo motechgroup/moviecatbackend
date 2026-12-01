@@ -157,6 +157,22 @@
                         @endif
                     </a>
 
+                    <!-- User Missing Title Reports -->
+                    <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/[0.04] transition-all">
+                        <div class="flex items-center gap-3">
+                            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9"/>
+                            </svg>
+                            <span>Missing Title Reports</span>
+                        </div>
+                        @php
+                            $missingReportCount = \App\Models\AppError::whereIn('error_type', ['missing_title', 'missing_stream', 'unplayable_stream', 'unplayable_title'])->where('resolved', false)->count();
+                        @endphp
+                        @if($missingReportCount > 0)
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30 font-mono">{{ $missingReportCount }}</span>
+                        @endif
+                    </a>
+
                     <!-- 5. Watch History Sync Telemetry -->
                     <a href="{{ route('admin.sync.index') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/[0.04] transition-all {{ request()->routeIs('admin.sync.*') ? 'nav-active' : '' }}">
                         <svg class="w-4 h-4 {{ request()->routeIs('admin.sync.*') ? 'text-purple-400' : 'text-slate-400' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">

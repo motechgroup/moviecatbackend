@@ -332,6 +332,61 @@ class DashboardController extends Controller
                 ? SearchLog::whereNotNull('title')->where('title', '!=', '')->with('device')->latest()->take(6)->get()
                 : collect();
 
+            // Missing & Unplayable Title Reports (User-Reported + Auto-Detected)
+            $missingTitleReports = collect();
+            $missingTitlesCount = 0;
+            if (Schema::hasTable('app_errors')) {
+                $missingRaw = AppError::whereIn('error_type', [
+                        'missing_title',
+                        'missing_stream',
+                        'unplayable_stream',
+                        'unplayable_title',
+                    ])
+                    ->where('resolved', false)
+                    ->orderByDesc('created_at')
+                    ->take(100)
+                    ->get();
+
+                $groupedMissing = [];
+                foreach ($missingRaw as $err) {
+                    $meta = is_array($err->metadata) ? $err->metadata : [];
+                    $title = trim((string)($meta['title'] ?? ''));
+                    if ($title === '') {
+                        $parts = explode(':', (string)$err->error_message, 2);
+                        $title = trim($parts[0] ?? 'Unknown Title');
+                    }
+                    $mediaType = $meta['media_type'] ?? 'movie';
+                    $season = isset($meta['season']) ? (int)$meta['season'] : null;
+                    $episode = isset($meta['episode']) ? (int)$meta['episode'] : null;
+                    $gKey = strtolower($title) . '|' . $mediaType . '|' . ($season ?? '') . '|' . ($episode ?? '');
+
+                    if (!isset($groupedMissing[$gKey])) {
+                        $groupedMissing[$gKey] = [
+                            'title' => $title,
+                            'media_type' => $mediaType,
+                            'year' => $meta['year'] ?? null,
+                            'season' => $season,
+                            'episode' => $episode,
+                            'is_user_reported' => $err->error_type === 'missing_title',
+                            'issue_type' => $err->error_type,
+                            'report_count' => 0,
+                            'last_reported_at' => $err->created_at,
+                        ];
+                    }
+                    $groupedMissing[$gKey]['report_count']++;
+                    if ($err->error_type === 'missing_title') {
+                        $groupedMissing[$gKey]['is_user_reported'] = true;
+                    }
+                }
+
+                $missingTitlesCount = count($groupedMissing);
+                $missingTitleReports = collect($groupedMissing)
+                    ->map(fn (array $row) => (object)$row)
+                    ->sortByDesc('report_count')
+                    ->take(6)
+                    ->values();
+            }
+
             // Business Value & Operational Intelligence Metrics
             $dau = Device::where('last_active_at', '>=', now()->subHours(24))->count();
             $dauPct = $totalDevicesCount > 0 ? round(($dau / $totalDevicesCount) * 100, 1) : 0;
@@ -418,6 +473,8 @@ class DashboardController extends Controller
                 'totalSearches' => 0, 'todaySearches' => 0,
             ];
             $recentSearches = collect();
+            $missingTitleReports = collect();
+            $missingTitlesCount = 0;
             $trendLabels = collect(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
             $trendWatchMins = collect([0, 0, 0, 0, 0, 0, 0]);
             $trendCheckpoints = collect([0, 0, 0, 0, 0, 0, 0]);
@@ -474,6 +531,8 @@ class DashboardController extends Controller
             'adsEnabled',
             'downloadsEnabled',
             'recentSearches',
+            'missingTitleReports',
+            'missingTitlesCount',
             'businessMetrics',
             'preferredGenres'
         ));

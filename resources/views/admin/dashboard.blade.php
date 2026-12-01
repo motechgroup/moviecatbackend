@@ -35,6 +35,15 @@
                 <span>AdMob: <strong>{{ $adsEnabled ? 'Enabled' : 'Disabled' }}</strong></span>
             </div>
 
+            <!-- Missing Title Reports Quick Link -->
+            <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
+                <span>🚩</span>
+                <span>Missing Titles</span>
+                @if(($missingTitlesCount ?? 0) > 0)
+                    <span class="px-1.5 py-0.5 rounded-md bg-amber-500/25 text-amber-200 font-mono text-[10px]">{{ $missingTitlesCount }}</span>
+                @endif
+            </a>
+
             <!-- Users & Traffic Button -->
             <a href="{{ route('admin.traffic.index') }}" class="px-3.5 py-2.5 rounded-xl bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 border border-teal-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
                 <span>🌍</span>
@@ -172,6 +181,58 @@
             </div>
         </a>
 
+    </div>
+
+    <!-- MISSING & UNPLAYABLE TITLE REPORTS SPOTLIGHT -->
+    <div class="p-5 sm:p-6 rounded-3xl glass-panel border border-amber-500/20 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h2 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400 {{ ($missingTitlesCount ?? 0) > 0 ? 'animate-pulse' : '' }}"></span>
+                    <span>User Missing Title Reports</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        {{ $missingTitlesCount ?? 0 }} flagged
+                    </span>
+                </h2>
+                <p class="text-xs text-slate-400 mt-0.5">Titles users reported as missing or unavailable when fetching stream qualities.</p>
+            </div>
+            <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all self-start sm:self-auto">
+                Open Missing Titles Watchlist &rarr;
+            </a>
+        </div>
+
+        @if(isset($missingTitleReports) && $missingTitleReports->count() > 0)
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                @foreach($missingTitleReports as $mr)
+                    <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-amber-500/[0.06] border border-white/10 hover:border-amber-500/30 transition-all flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-white truncate">
+                                {{ $mr->title }}@if(!empty($mr->year)) <span class="text-slate-500 font-normal">({{ $mr->year }})</span>@endif
+                            </div>
+                            <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded {{ $mr->media_type === 'tv' ? 'bg-purple-500/20 text-purple-300' : 'bg-sky-500/20 text-sky-300' }}">
+                                    {{ $mr->media_type === 'tv' ? 'TV' : 'Movie' }}
+                                </span>
+                                @if($mr->season && $mr->episode)
+                                    <span class="text-[10px] font-mono font-bold text-amber-400">S{{ $mr->season }}:E{{ $mr->episode }}</span>
+                                @endif
+                                @if($mr->is_user_reported)
+                                    <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">User Reported</span>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="text-right flex-shrink-0 font-mono">
+                            <div class="text-xs font-black text-amber-400">{{ $mr->report_count }}x</div>
+                            <div class="text-[10px] text-slate-500">{{ $mr->last_reported_at ? $mr->last_reported_at->diffForHumans(null, true) : '' }}</div>
+                        </div>
+                    </a>
+                @endforeach
+            </div>
+        @else
+            <div class="text-xs text-slate-500 py-2">
+                No missing title reports from users yet. When a user taps <strong class="text-slate-300">Report Missing Title</strong> in the app, it will appear here immediately.
+            </div>
+        @endif
     </div>
 
     <!-- USERS REGION & TRAFFIC SPOTLIGHT MODULE -->
