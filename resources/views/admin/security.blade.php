@@ -24,6 +24,14 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 relative z-10">
+            <a href="{{ route('admin.security.export', array_merge(request()->query(), ['format' => 'csv'])) }}" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
+                <span>📥</span>
+                <span>Export CSV</span>
+            </a>
+            <a href="{{ route('admin.security.export', array_merge(request()->query(), ['format' => 'json'])) }}" class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
+                <span>🧾</span>
+                <span>Export JSON</span>
+            </a>
             <form method="POST" action="{{ route('admin.security.clear-logs') }}" onsubmit="return confirm('Clear security logs older than 7 days?')">
                 @csrf
                 @method('DELETE')
@@ -63,11 +71,11 @@
         </div>
 
         <div class="p-5 rounded-3xl glass-panel border border-white/10 hover:border-amber-500/40 transition-all">
-            <div class="text-slate-400 text-xs font-bold uppercase tracking-wider">Active Blocked IPs</div>
+            <div class="text-slate-400 text-xs font-bold uppercase tracking-wider">Geo-Fence &amp; IP Bans</div>
             <div class="text-3xl font-black text-amber-400 mt-2 font-mono">{{ number_format($stats['blockedIpsCount']) }}</div>
             <div class="text-[11px] text-slate-400 mt-2 pt-2 border-t border-white/5 flex justify-between">
-                <span>Total Blocked Hits:</span>
-                <span class="font-mono text-amber-300 font-bold">{{ number_format($stats['totalBlockedHits']) }}</span>
+                <span>Geo Blocks / Drops:</span>
+                <span class="font-mono text-amber-300 font-bold">{{ number_format($stats['geoBlockedCount'] ?? 0) }} / {{ number_format($stats['totalBlockedHits']) }}</span>
             </div>
         </div>
 
@@ -76,16 +84,217 @@
             <div class="text-3xl font-black text-purple-300 mt-2 font-mono">{{ number_format($stats['criticalCount']) }}</div>
             <div class="text-[11px] text-slate-400 mt-2 pt-2 border-t border-white/5 flex justify-between">
                 <span>Auto-Ban Threshold:</span>
-                <span class="font-mono text-emerald-400 font-bold">3 hits / 10 min</span>
+                <span class="font-mono text-emerald-400 font-bold">2 hits / 10 min</span>
             </div>
         </div>
 
         <div class="p-5 rounded-3xl glass-panel border border-white/10 hover:border-teal-500/40 transition-all">
-            <div class="text-slate-400 text-xs font-bold uppercase tracking-wider">Top Attacker Target</div>
-            <div class="text-sm font-black text-white mt-2.5 leading-snug line-clamp-2">{{ $stats['topTarget'] }}</div>
+            <div class="text-slate-400 text-xs font-bold uppercase tracking-wider">Active Geo-Fence</div>
+            <div class="text-sm font-black mt-2.5 leading-snug {{ ($geoFence['enabled'] ?? true) ? 'text-emerald-400' : 'text-amber-400' }}">
+                {{ ($geoFence['enabled'] ?? true) ? 'ENFORCED: ' . implode(', ', $geoFence['allowed_countries'] ?? ['KE']) : 'PAUSED (Global Access)' }}
+            </div>
             <div class="text-[11px] text-slate-400 mt-2 pt-2 border-t border-white/5 flex justify-between">
-                <span>Protection Status:</span>
-                <span class="font-mono text-emerald-400 font-bold">100% Enforced</span>
+                <span>Trusted IPs:</span>
+                <span class="font-mono text-sky-400 font-bold">{{ count($geoFence['whitelisted_ips'] ?? []) }} whitelisted</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- GEO-FENCING & IP FENCING CONTROL CENTER (KENYA DEFAULT + TRAVEL MODE) -->
+    <div class="p-6 rounded-3xl glass-panel border border-emerald-500/25 shadow-2xl space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 pb-4">
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-base sm:text-lg font-extrabold text-white">🌍 Admin Geo-Fencing &amp; IP Fencing (Travel Mode)</h2>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase {{ ($geoFence['enabled'] ?? true) ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40' }}">
+                        {{ ($geoFence['enabled'] ?? true) ? 'Locked to: ' . implode(', ', $geoFence['allowed_countries'] ?? ['KE']) : 'Fence Paused' }}
+                    </span>
+                </div>
+                <p class="text-xs text-slate-400 mt-1">
+                    Blocks all non-API web &amp; admin traffic from outside your authorized countries (default: <strong class="text-white">Kenya — KE</strong>). Mobile app API stays open globally. Update your location before travelling or whitelist your IP.
+                </p>
+            </div>
+            <form method="POST" action="{{ route('admin.security.trust-my-ip') }}">
+                @csrf
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition-all whitespace-nowrap">
+                    ✅ Trust My Current IP ({{ $adminIp }})
+                </button>
+            </form>
+        </div>
+
+        <form method="POST" action="{{ route('admin.security.geo-fence') }}" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            @csrf
+
+            <!-- Left 7 cols: Countries & Continent Travel Presets -->
+            <div class="lg:col-span-7 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/[0.03] border border-white/10">
+                    <label class="flex items-center gap-2.5 cursor-pointer">
+                        <input type="checkbox" name="geo_fence_enabled" value="1" {{ ($geoFence['enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
+                        <span class="text-xs font-bold text-white">Enforce Country Geo-Fence on Admin &amp; Web Portal</span>
+                    </label>
+                    <select name="continent_preset" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/15 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+                        <option value="">-- Quick Travel Region Preset --</option>
+                        @foreach($continentPresets ?? [] as $pKey => $pInfo)
+                            <option value="{{ $pKey }}">{{ $pInfo['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div>
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Allowed Admin Countries (Select Multiple When Travelling)</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        @php $allowedSet = array_flip($geoFence['allowed_countries'] ?? ['KE']); @endphp
+                        @foreach($countryCatalog ?? [] as $code => $name)
+                            <label class="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs cursor-pointer transition-all {{ isset($allowedSet[$code]) ? 'bg-emerald-500/15 border-emerald-500/40 text-white font-bold' : 'bg-white/[0.02] border-white/10 text-slate-300 hover:bg-white/[0.05]' }}">
+                                <input type="checkbox" name="allowed_countries[]" value="{{ $code }}" {{ isset($allowedSet[$code]) ? 'checked' : '' }} class="accent-emerald-500 rounded">
+                                <img src="https://flagcdn.com/w40/{{ strtolower($code) }}.png" alt="{{ $code }}" class="w-4 h-3 rounded-sm object-cover shrink-0" onerror="this.style.display='none'">
+                                <span class="truncate">{{ $name }}</span>
+                                <span class="text-[10px] font-mono text-slate-500 ml-auto">{{ $code }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Additional ISO-2 Country Codes (Optional, comma-separated e.g. JP, SG, BR)</label>
+                    <input type="text" name="custom_country_codes" placeholder="e.g. JP, SG, QA" class="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-xs font-mono uppercase focus:outline-none focus:border-emerald-500">
+                </div>
+            </div>
+
+            <!-- Right 5 cols: Trusted IP Whitelist & Emergency Travel Link -->
+            <div class="lg:col-span-5 space-y-4 flex flex-col justify-between">
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Trusted IP / CIDR Whitelist (One per line — Always Bypass Geo-Fence)</label>
+                    <textarea name="whitelisted_ips" rows="5" placeholder="e.g.&#10;197.232.10.25&#10;41.90.0.0/16" class="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 text-emerald-300 text-xs font-mono focus:outline-none focus:border-emerald-500">{{ implode("\n", $geoFence['whitelisted_ips'] ?? []) }}</textarea>
+                    <p class="text-[10px] text-slate-500 mt-1">Supports IPv4, IPv6, and CIDR ranges. Whitelisted IPs can never be auto-banned or geo-blocked.</p>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold shadow-lg shadow-emerald-600/25 transition-all">
+                    💾 Save Geo-Fence &amp; IP Whitelist
+                </button>
+            </div>
+        </form>
+
+        <!-- Emergency Travel Unlock Link -->
+        @if(!empty($travelUnlockUrl))
+            <div class="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="min-w-0 space-y-1">
+                    <div class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                        <span>🔑</span>
+                        <span>Emergency Travel Unlock Link (Keep Private — Save in Your Password Manager)</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400">
+                        If you travel abroad unexpectedly before adding your new country, open this secret link once to grant your browser a 24-hour bypass cookie so you can log in and update the fence:
+                    </p>
+                    <div class="font-mono text-[11px] text-amber-200 bg-black/40 px-3 py-1.5 rounded-lg border border-white/10 truncate select-all" title="{{ $travelUnlockUrl }}">
+                        {{ $travelUnlockUrl }}
+                    </div>
+                </div>
+                <form method="POST" action="{{ route('admin.security.rotate-bypass') }}" onsubmit="return confirm('Rotate your emergency travel unlock link? Any old saved link will stop working.')">
+                    @csrf
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold whitespace-nowrap transition-all">
+                        🔄 Rotate Secret Key
+                    </button>
+                </form>
+            </div>
+        @endif
+    </div>
+
+    <!-- DETAILED ATTACK ANALYTICS (7-DAY VELOCITY, ORIGINS, VECTORS & TOP PATHS) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- 7-Day Velocity + Severity Breakdown (6 cols) -->
+        <div class="lg:col-span-6 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div>
+                    <h2 class="text-base font-bold text-white">📈 7-Day Attack Velocity &amp; Severity</h2>
+                    <p class="text-xs text-slate-400">Daily volume of blocked intrusions vs critical/high exploit probes.</p>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] font-mono">
+                    <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">CRIT: {{ $severityBreakdown['critical'] ?? 0 }}</span>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">HIGH: {{ $severityBreakdown['high'] ?? 0 }}</span>
+                    <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">MED: {{ $severityBreakdown['medium'] ?? 0 }}</span>
+                </div>
+            </div>
+
+            @php
+                $maxDayCount = max(1, collect($dailyTrend ?? [])->max('count') ?? 1);
+            @endphp
+            <div class="grid grid-cols-7 gap-2 items-end h-36 pt-4">
+                @foreach($dailyTrend ?? [] as $day)
+                    @php
+                        $totalH = $day['count'] > 0 ? max(12, round(($day['count'] / $maxDayCount) * 100)) : 4;
+                        $critH = $day['critical'] > 0 ? max(8, round(($day['critical'] / $maxDayCount) * 100)) : 0;
+                    @endphp
+                    <div class="flex flex-col items-center justify-end h-full gap-1.5">
+                        <span class="text-[10px] font-mono font-bold {{ $day['count'] > 0 ? 'text-white' : 'text-slate-600' }}">{{ $day['count'] }}</span>
+                        <div class="w-full max-w-[34px] h-24 bg-white/[0.04] rounded-lg overflow-hidden flex flex-col justify-end relative border border-white/5" title="{{ $day['date'] }}: {{ $day['count'] }} total ({{ $day['critical'] }} critical/high)">
+                            <div class="w-full bg-sky-500/50 rounded-t-sm" style="height: {{ $totalH }}%"></div>
+                            @if($critH > 0)
+                                <div class="w-full bg-rose-500 absolute bottom-0 left-0 right-0" style="height: {{ min($totalH, $critH) }}%"></div>
+                            @endif
+                        </div>
+                        <span class="text-[9px] font-mono text-slate-400">{{ $day['label'] }}</span>
+                    </div>
+                @endforeach
+            </div>
+
+            <!-- Attack Vectors Breakdown -->
+            <div class="pt-3 border-t border-white/10">
+                <div class="text-[10px] font-bold uppercase text-slate-400 mb-2">Attack Vectors (Click to Filter Log)</div>
+                <div class="flex flex-wrap gap-1.5">
+                    @forelse($byAttackType ?? [] as $vec)
+                        <a href="{{ route('admin.security.index', ['type' => $vec->attack_type]) }}" class="px-2.5 py-1 rounded-lg text-[10px] font-mono border transition-all {{ request('type') === $vec->attack_type ? 'bg-rose-500/25 text-white border-rose-500' : 'bg-white/[0.03] text-slate-300 border-white/10 hover:border-rose-500/40' }}">
+                            {{ $vec->attack_type }} <strong class="text-rose-300">({{ $vec->total_hits }})</strong>
+                        </a>
+                    @empty
+                        <span class="text-xs text-slate-500">No attack vectors logged yet.</span>
+                    @endforelse
+                </div>
+            </div>
+        </div>
+
+        <!-- Attack Origins by Country + Top Probed Paths (6 cols) -->
+        <div class="lg:col-span-6 p-6 rounded-3xl glass-panel border border-white/10 shadow-2xl space-y-5">
+            <div>
+                <div class="flex items-center justify-between border-b border-white/10 pb-2.5 mb-3">
+                    <h2 class="text-base font-bold text-white">🗺️ Top Attacking Countries</h2>
+                    <span class="text-[10px] font-mono text-slate-400">Click country to filter</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    @forelse($byCountry ?? [] as $cRow)
+                        <a href="{{ route('admin.security.index', ['country' => $cRow->country_code]) }}" class="p-2.5 rounded-xl bg-white/[0.025] hover:bg-rose-500/10 border border-white/5 hover:border-rose-500/30 flex items-center justify-between gap-2 transition-all">
+                            <div class="flex items-center gap-2 min-w-0">
+                                @if($cRow->country_code && strlen($cRow->country_code) === 2 && $cRow->country_code !== 'XX')
+                                    <img src="https://flagcdn.com/w40/{{ strtolower($cRow->country_code) }}.png" alt="{{ $cRow->country }}" class="w-4 h-3 rounded-sm object-cover shrink-0" onerror="this.style.display='none'">
+                                @endif
+                                <span class="text-xs font-bold text-white truncate">{{ $cRow->country }}</span>
+                            </div>
+                            <span class="text-[10px] font-mono text-rose-300 shrink-0">{{ $cRow->total_hits }} hits • {{ $cRow->unique_ips }} IPs</span>
+                        </a>
+                    @empty
+                        <div class="col-span-2 text-xs text-slate-500 py-3">No country origin data yet.</div>
+                    @endforelse
+                </div>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between border-b border-white/10 pb-2.5 mb-2.5">
+                    <h3 class="text-sm font-bold text-white">🔍 Most Probed Endpoints</h3>
+                    <span class="text-[10px] font-mono text-slate-400">Hits / Unique IPs</span>
+                </div>
+                <div class="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
+                    @forelse($topPaths ?? [] as $pRow)
+                        <div class="flex items-center justify-between gap-2 text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-white/[0.02] border border-white/5">
+                            <div class="truncate">
+                                <span class="text-amber-400 font-bold">{{ $pRow->method }}</span>
+                                <span class="text-slate-200">{{ $pRow->path }}</span>
+                            </div>
+                            <span class="text-rose-300 shrink-0">{{ $pRow->total_hits }} / {{ $pRow->unique_ips }} IPs</span>
+                        </div>
+                    @empty
+                        <div class="text-xs text-slate-500 py-2">No endpoints probed yet.</div>
+                    @endforelse
+                </div>
             </div>
         </div>
     </div>
@@ -211,7 +420,22 @@
                     <option value="high" {{ request('severity') === 'high' ? 'selected' : '' }}>High</option>
                     <option value="medium" {{ request('severity') === 'medium' ? 'selected' : '' }}>Medium</option>
                 </select>
+                <select name="type" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-white/10 text-white text-xs">
+                    <option value="">All Attack Types</option>
+                    <option value="geo_fence_block" {{ request('type') === 'geo_fence_block' ? 'selected' : '' }}>Geo-Fence Block</option>
+                    <option value="env_probe" {{ request('type') === 'env_probe' ? 'selected' : '' }}>Secret / .env Probe</option>
+                    <option value="actuator_probe" {{ request('type') === 'actuator_probe' ? 'selected' : '' }}>Actuator / DevOps Probe</option>
+                    <option value="shell_probe" {{ request('type') === 'shell_probe' ? 'selected' : '' }}>RCE / Webshell</option>
+                    <option value="sqli" {{ request('type') === 'sqli' ? 'selected' : '' }}>SQL Injection</option>
+                    <option value="xss" {{ request('type') === 'xss' ? 'selected' : '' }}>XSS</option>
+                    <option value="brute_force" {{ request('type') === 'brute_force' ? 'selected' : '' }}>Brute-Force</option>
+                    <option value="malicious_bot" {{ request('type') === 'malicious_bot' ? 'selected' : '' }}>Malicious Bot</option>
+                    <option value="blocked_ip_hit" {{ request('type') === 'blocked_ip_hit' ? 'selected' : '' }}>Banned IP Hit</option>
+                </select>
                 <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">Filter</button>
+                @if(request()->hasAny(['search', 'severity', 'type', 'country']))
+                    <a href="{{ route('admin.security.index') }}" class="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold">Reset</a>
+                @endif
             </form>
         </div>
 

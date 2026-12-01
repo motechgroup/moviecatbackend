@@ -71,8 +71,12 @@ Route::prefix('admin')->group(function () {
         Route::post('/downloads/toggle', [DashboardController::class, 'toggleDownloads'])->name('admin.downloads.toggle');
         Route::post('/wipe-mock-data', [DashboardController::class, 'wipeMockData'])->name('admin.wipe-mock');
 
-        // Security Shield & Intrusion Prevention (WAF)
+        // Security Shield & Intrusion Prevention (WAF + Geo/IP Fencing + Forensic Exports)
         Route::get('/security', [SecurityController::class, 'index'])->name('admin.security.index');
+        Route::get('/security/export', [SecurityController::class, 'exportReport'])->name('admin.security.export');
+        Route::post('/security/geo-fence', [SecurityController::class, 'updateGeoFence'])->name('admin.security.geo-fence');
+        Route::post('/security/geo-fence/trust-my-ip', [SecurityController::class, 'trustCurrentIp'])->name('admin.security.trust-my-ip');
+        Route::post('/security/geo-fence/rotate-bypass', [SecurityController::class, 'rotateTravelBypass'])->name('admin.security.rotate-bypass');
         Route::post('/security/block', [SecurityController::class, 'blockIp'])->name('admin.security.block');
         Route::delete('/security/unblock/{id}', [SecurityController::class, 'unblockIp'])->name('admin.security.unblock');
         Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('admin.security.clear-logs');

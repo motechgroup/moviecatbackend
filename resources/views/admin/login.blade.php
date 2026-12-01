@@ -48,14 +48,19 @@
 
             <form action="{{ route('admin.login.submit') }}" method="POST" class="space-y-4">
                 @csrf
+                <!-- Hidden bot honeypot (never visible to human users) -->
+                <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
+                    <label for="website_url">Website</label>
+                    <input type="text" id="website_url" name="website_url" tabindex="-1" autocomplete="off">
+                </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1.5">Administrator Email</label>
-                    <input type="email" name="email" value="{{ old('email', 'admin@moviecat.app') }}" required autofocus placeholder="admin@moviecat.app" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FF2E4C] transition-colors">
+                    <input type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" placeholder="Enter administrator email" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FF2E4C] transition-colors">
                 </div>
 
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-                    <input type="password" name="password" required value="password" placeholder="••••••••" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FF2E4C] transition-colors">
+                    <input type="password" name="password" required autocomplete="current-password" placeholder="••••••••" class="w-full bg-[#12131A] border border-white/10 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FF2E4C] transition-colors">
                 </div>
 
                 <div class="flex items-center justify-between text-xs text-slate-400 pt-1">
