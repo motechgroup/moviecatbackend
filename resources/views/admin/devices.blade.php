@@ -260,9 +260,10 @@
             <!-- Sort By -->
             <select name="sort" onchange="this.form.submit()" class="bg-[#12131A] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
                 <option value="recent" {{ request('sort') === 'recent' ? 'selected' : '' }}>Recent Active</option>
+                <option value="newest" {{ request('sort') === 'newest' ? 'selected' : '' }}>Newest Registered</option>
+                <option value="oldest" {{ request('sort') === 'oldest' ? 'selected' : '' }}>First Registered</option>
                 <option value="sessions" {{ request('sort') === 'sessions' ? 'selected' : '' }}>Most Sessions</option>
                 <option value="watch_time" {{ request('sort') === 'watch_time' ? 'selected' : '' }}>Highest Watch Time</option>
-                <option value="oldest" {{ request('sort') === 'oldest' ? 'selected' : '' }}>First Registered</option>
             </select>
 
             <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/25">
@@ -288,6 +289,7 @@
                         <th class="pb-3.5 font-semibold">Platform & OS</th>
                         <th class="pb-3.5 font-semibold">Retention & Frequency</th>
                         <th class="pb-3.5 font-semibold">Watch History</th>
+                        <th class="pb-3.5 font-semibold">Registered</th>
                         <th class="pb-3.5 font-semibold">Last Seen</th>
                         <th class="pb-3.5 font-semibold text-right">Actions</th>
                     </tr>
@@ -377,6 +379,19 @@
                             </td>
 
                             <td class="py-4">
+                                <div class="space-y-0.5 font-mono">
+                                    <div class="text-slate-200 font-semibold text-[11px]">
+                                        {{ $device->created_at ? $device->created_at->format('d M Y, H:i') : 'Unknown' }}
+                                    </div>
+                                    @if($device->created_at)
+                                        <div class="text-[10px] text-slate-500">
+                                            {{ $device->created_at->diffForHumans() }}
+                                        </div>
+                                    @endif
+                                </div>
+                            </td>
+
+                            <td class="py-4">
                                 @if($isOnline)
                                     <span class="text-emerald-400 font-bold text-[11px] flex items-center gap-1.5">
                                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -396,7 +411,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-12 text-center text-slate-400">
+                            <td colspan="9" class="py-12 text-center text-slate-400">
                                 No mobile devices match this filter criteria.
                             </td>
                         </tr>

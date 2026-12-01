@@ -61,7 +61,7 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-6 border-t border-white/5 text-xs">
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-4 pt-6 border-t border-white/5 text-xs">
             <div>
                 <span class="text-slate-500 block text-[11px]">Country</span>
                 <span class="font-bold text-white flex items-center gap-1.5 mt-0.5">
@@ -80,6 +80,15 @@
             <div>
                 <span class="text-slate-500 block text-[11px]">IP Address</span>
                 <span class="font-bold font-mono text-slate-200 mt-0.5 block">{{ $device->ip_address ?: '127.0.0.1' }}</span>
+            </div>
+            <div>
+                <span class="text-slate-500 block text-[11px]">Registered</span>
+                <span class="font-bold text-slate-200 mt-0.5 block font-mono">
+                    {{ $device->created_at ? $device->created_at->format('d M Y, H:i') : 'Unknown' }}
+                </span>
+                @if($device->created_at)
+                    <span class="text-[10px] text-slate-500 block">{{ $device->created_at->diffForHumans() }}</span>
+                @endif
             </div>
             <div>
                 <span class="text-slate-500 block text-[11px]">Last Seen</span>

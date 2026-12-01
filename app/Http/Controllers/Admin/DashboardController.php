@@ -613,6 +613,8 @@ class DashboardController extends Controller
                 $query->orderByDesc('sessions_count');
             } elseif ($sort === 'watch_time') {
                 $query->orderByDesc('total_watch_seconds');
+            } elseif ($sort === 'newest') {
+                $query->orderByDesc('created_at');
             } elseif ($sort === 'oldest') {
                 $query->orderBy('created_at');
             } else {
