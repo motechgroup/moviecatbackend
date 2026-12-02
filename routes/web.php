@@ -22,6 +22,48 @@ Route::get('/app-ads.txt', function () {
     ]);
 })->name('admob.app-ads');
 
+// Public Rich Share Preview Page (WhatsApp / Telegram / Social OpenGraph Movie Poster Card + Play Store Redirect)
+Route::get('/share/{mediaType}/{id?}', function (\Illuminate\Http\Request $request, string $mediaType, ?string $id = null) {
+    $type = $mediaType === 'tv' ? 'tv' : 'movie';
+    $title = trim((string)$request->query('t', $request->query('title', 'MovieCat')));
+    $year = preg_replace('/[^0-9]/', '', (string)$request->query('y', $request->query('year', '')));
+    $season = $request->query('s', $request->query('season'));
+    $episode = $request->query('e', $request->query('episode'));
+    $rawPoster = trim((string)$request->query('p', $request->query('poster', '')));
+
+    $posterUrl = 'https://moviecat.djstube.com/images/moviecat-og.png';
+    if ($rawPoster !== '') {
+        if (str_starts_with($rawPoster, 'https://image.tmdb.org/')) {
+            $posterUrl = $rawPoster;
+        } elseif (preg_match('/^[a-zA-Z0-9_\-\.\/]+\.(jpg|jpeg|png|webp)$/i', $rawPoster)) {
+            $posterUrl = 'https://image.tmdb.org/t/p/w500/' . ltrim($rawPoster, '/');
+        }
+    }
+
+    $epSuffix = ($type === 'tv' && ($season || $episode))
+        ? ' (S' . ((int)$season ?: 1) . ' E' . ((int)$episode ?: 1) . ')'
+        : '';
+    $yearSuffix = $year !== '' ? " ({$year})" : '';
+    $ogTitle = "Watch {$title}{$epSuffix}{$yearSuffix} on MovieCat";
+    $ogDescription = "Stream {$title} in 1080p HD & download for offline viewing on MovieCat.";
+
+    $deepParams = array_filter([
+        'id' => $id,
+        'mediaType' => $type,
+        'title' => $title,
+        'year' => $year ?: null,
+        'season' => $season ?: null,
+        'episode' => $episode ?: null,
+        'poster' => str_starts_with($posterUrl, 'https://image.tmdb.org/') ? $posterUrl : null,
+    ], fn ($v) => $v !== null && $v !== '');
+    $deepLink = 'moviecat://details?' . http_build_query($deepParams);
+    $playStoreUrl = 'https://play.google.com/store/apps/details?id=com.moviecat.app';
+
+    return view('share.media', compact(
+        'title', 'year', 'type', 'epSuffix', 'posterUrl', 'ogTitle', 'ogDescription', 'deepLink', 'playStoreUrl'
+    ));
+})->whereIn('mediaType', ['movie', 'tv'])->name('share.media');
+
 // Public Flutterwave v4 Checkout Routes (Mobile Money & AES-256-GCM Card Processing)
 Route::get('/checkout/flutterwave/{reference}', [SubscriptionController::class, 'showFlutterwaveV4Checkout'])
     ->name('flutterwave.checkout.show');

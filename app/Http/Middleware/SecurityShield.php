@@ -66,8 +66,8 @@ class SecurityShield
         }
 
         // 2. Geo-Fencing & IP Fencing for Admin Portal & Non-API Web Endpoints (Kenya default)
-        // Mobile API (/api/*) and payment checkouts (/checkout/*) remain globally accessible to mobile users
-        $isPublicApiOrCheckout = $request->is('api/*', 'checkout/*');
+        // Mobile API (/api/*), payment checkouts (/checkout/*), and public share previews (/share/*) stay globally accessible
+        $isPublicApiOrCheckout = $request->is('api/*', 'checkout/*', 'share/*');
         if (!$isPublicApiOrCheckout && !$isWhitelisted && !$isAdminSession) {
             $geoBlocked = $this->checkGeoFence($ip, $request);
             if ($geoBlocked !== null) {
