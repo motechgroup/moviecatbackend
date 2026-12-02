@@ -219,23 +219,27 @@
             @php
                 $maxDayCount = max(1, collect($dailyTrend ?? [])->max('count') ?? 1);
             @endphp
-            <div class="grid grid-cols-7 gap-2 items-end h-36 pt-4">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px;height:168px;padding:14px 8px 4px 8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.06);border-radius:16px;">
                 @foreach($dailyTrend ?? [] as $day)
                     @php
-                        $totalH = $day['count'] > 0 ? max(12, round(($day['count'] / $maxDayCount) * 100)) : 4;
-                        $critH = $day['critical'] > 0 ? max(8, round(($day['critical'] / $maxDayCount) * 100)) : 0;
+                        $totalPx = $day['count'] > 0 ? max(12, (int)round(($day['count'] / $maxDayCount) * 104)) : 4;
+                        $critPx = $day['critical'] > 0 ? max(6, (int)round(($day['critical'] / $maxDayCount) * 104)) : 0;
                     @endphp
-                    <div class="flex flex-col items-center justify-end h-full gap-1.5">
-                        <span class="text-[10px] font-mono font-bold {{ $day['count'] > 0 ? 'text-white' : 'text-slate-600' }}">{{ $day['count'] }}</span>
-                        <div class="w-full max-w-[34px] h-24 bg-white/[0.04] rounded-lg overflow-hidden flex flex-col justify-end relative border border-white/5" title="{{ $day['date'] }}: {{ $day['count'] }} total ({{ $day['critical'] }} critical/high)">
-                            <div class="w-full bg-sky-500/50 rounded-t-sm" style="height: {{ $totalH }}%"></div>
-                            @if($critH > 0)
-                                <div class="w-full bg-rose-500 absolute bottom-0 left-0 right-0" style="height: {{ min($totalH, $critH) }}%"></div>
+                    <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;min-width:0;" title="{{ $day['date'] }}: {{ $day['count'] }} total ({{ $day['critical'] }} critical/high)">
+                        <span style="font-size:11px;font-family:ui-monospace,monospace;font-weight:700;color:{{ $day['count'] > 0 ? '#FFFFFF' : '#475569' }};">{{ $day['count'] }}</span>
+                        <div style="width:100%;max-width:32px;height:104px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.06);border-radius:8px;overflow:hidden;position:relative;display:flex;align-items:flex-end;">
+                            <div style="width:100%;height:{{ $totalPx }}px;background:linear-gradient(180deg, rgba(56,189,248,0.85), rgba(14,165,233,0.45));border-radius:6px 6px 0 0;"></div>
+                            @if($critPx > 0)
+                                <div style="position:absolute;bottom:0;left:0;right:0;height:{{ min($totalPx, $critPx) }}px;background:linear-gradient(180deg, #F43F5E, #BE123C);border-radius:4px 4px 0 0;"></div>
                             @endif
                         </div>
-                        <span class="text-[9px] font-mono text-slate-400">{{ $day['label'] }}</span>
+                        <span style="font-size:10px;font-family:ui-monospace,monospace;color:#94A3B8;white-space:nowrap;">{{ $day['label'] }}</span>
                     </div>
                 @endforeach
+            </div>
+            <div style="display:flex;align-items:center;justify-content:flex-end;gap:14px;font-size:10px;color:#94A3B8;font-family:ui-monospace,monospace;">
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:2px;background:#38BDF8;display:inline-block;"></span> Total Probes</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:2px;background:#F43F5E;display:inline-block;"></span> Critical / High</span>
             </div>
 
             <!-- Attack Vectors Breakdown -->
@@ -282,7 +286,7 @@
                     <h3 class="text-sm font-bold text-white">🔍 Most Probed Endpoints</h3>
                     <span class="text-[10px] font-mono text-slate-400">Hits / Unique IPs</span>
                 </div>
-                <div class="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
+                <div class="space-y-1.5 pr-1" style="max-height:170px;overflow-y:auto;">
                     @forelse($topPaths ?? [] as $pRow)
                         <div class="flex items-center justify-between gap-2 text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-white/[0.02] border border-white/5">
                             <div class="truncate">
