@@ -129,10 +129,18 @@
     <script>
         (function () {
             var ua = navigator.userAgent || '';
-            if (/Android|iPhone|iPad/i.test(ua) && !/WhatsApp|facebookexternalhit|TelegramBot|Twitterbot/i.test(ua)) {
+            var isBot = /WhatsApp|facebookexternalhit|TelegramBot|Twitterbot|Discordbot|Slackbot/i.test(ua);
+            if (!isBot) {
+                var hidden = false;
+                document.addEventListener('visibilitychange', function () {
+                    if (document.hidden) hidden = true;
+                });
+                window.location.href = @json($deepLink);
                 setTimeout(function () {
-                    window.location.href = @json($deepLink);
-                }, 350);
+                    if (!hidden) {
+                        window.location.replace(@json($playStoreUrl));
+                    }
+                }, 700);
             }
         })();
     </script>
