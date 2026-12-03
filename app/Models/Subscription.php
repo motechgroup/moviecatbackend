@@ -50,6 +50,21 @@ class Subscription extends Model
         return $query->where("status", "active")->where("expires_at", ">", now());
     }
 
+    /**
+     * All subscriptions where payment was actually received (active, expired, or revoked after activation).
+     * Excludes unpaid pending/failed attempts so lifetime & periodic revenue never drops when a pass expires or is revoked.
+     */
+    public function scopePaid(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereIn("status", ["active", "expired"])
+              ->orWhere(function (Builder $rq) {
+                  $rq->whereIn("status", ["revoked", "cancelled"])
+                     ->whereNotNull("starts_at");
+              });
+        });
+    }
+
     public static function hasActiveFor(?string $deviceId, ?string $username): bool
     {
         if (blank($deviceId) && blank($username)) {

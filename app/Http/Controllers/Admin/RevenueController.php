@@ -16,21 +16,36 @@ class RevenueController extends Controller
     {
         $currency = (string)AppSetting::get("vault_subscription_currency", "KES");
 
-        // High-level Revenue & Subscriber KPI Metrics
-        $totalRevenue = (float)Subscription::where("status", "active")->sum("amount");
-        $thisMonthRevenue = (float)Subscription::where("status", "active")
-            ->where("starts_at", ">=", now()->startOfMonth())
+        // High-level Revenue & Subscriber KPI Metrics (counts ALL received payments, even if later expired or revoked)
+        $totalRevenue = (float)Subscription::paid()->sum("amount");
+        $thisMonthRevenue = (float)Subscription::paid()
+            ->where(function ($q) {
+                $q->where("starts_at", ">=", now()->startOfMonth())
+                  ->orWhere(function ($sq) {
+                      $sq->whereNull("starts_at")->where("created_at", ">=", now()->startOfMonth());
+                  });
+            })
             ->sum("amount");
-        $thisWeekRevenue = (float)Subscription::where("status", "active")
-            ->where("starts_at", ">=", now()->subDays(7))
+        $thisWeekRevenue = (float)Subscription::paid()
+            ->where(function ($q) {
+                $q->where("starts_at", ">=", now()->subDays(7))
+                  ->orWhere(function ($sq) {
+                      $sq->whereNull("starts_at")->where("created_at", ">=", now()->subDays(7));
+                  });
+            })
             ->sum("amount");
-        $todayRevenue = (float)Subscription::where("status", "active")
-            ->where("starts_at", ">=", now()->startOfDay())
+        $todayRevenue = (float)Subscription::paid()
+            ->where(function ($q) {
+                $q->where("starts_at", ">=", now()->startOfDay())
+                  ->orWhere(function ($sq) {
+                      $sq->whereNull("starts_at")->where("created_at", ">=", now()->startOfDay());
+                  });
+            })
             ->sum("amount");
 
         $activeSubscribers = Subscription::active()->count();
         $totalSubscriptions = Subscription::count();
-        $successfulCount = Subscription::where("status", "active")->count();
+        $successfulCount = Subscription::paid()->count();
         $pendingCount = Subscription::where("status", "pending")->count();
         $failedCount = Subscription::where("status", "failed")->count();
         $revokedCount = Subscription::where("status", "revoked")->count();
@@ -42,32 +57,33 @@ class RevenueController extends Controller
             ->where("expires_at", "<=", now()->addDays(2))
             ->count();
 
-        // Transaction Success Rate
+        // Transaction Success Rate (all paid transactions / total attempts)
         $successRate = $totalSubscriptions > 0 ? round(($successfulCount / $totalSubscriptions) * 100, 1) : 0;
 
-        // ARPU (Average Revenue per Active Subscriber)
-        $arpu = $activeSubscribers > 0 ? round($totalRevenue / $activeSubscribers, 1) : 0;
+        // ARPU (Average Revenue per Paid Pass / Subscriber)
+        $arpu = $successfulCount > 0 ? round($totalRevenue / $successfulCount, 1) : 0;
 
         // Fleet Conversion Rate
         $totalDevices = Device::count();
-        $conversionRate = $totalDevices > 0 ? round(($activeSubscribers / $totalDevices) * 100, 1) : 0;
+        $uniquePaidDevices = Subscription::paid()->distinct("device_id")->count("device_id");
+        $conversionRate = $totalDevices > 0 ? round(($uniquePaidDevices / $totalDevices) * 100, 1) : 0;
 
-        // Gateway Revenue Breakdown
+        // Gateway Revenue Breakdown (all received revenue)
         $mpesaTotal = Subscription::where("gateway", "mpesa")->count();
-        $mpesaRevenue = (float)Subscription::where("status", "active")->where("gateway", "mpesa")->sum("amount");
+        $mpesaRevenue = (float)Subscription::paid()->where("gateway", "mpesa")->sum("amount");
         $payheroTotal = Subscription::where("gateway", "payhero")->count();
-        $payheroRevenue = (float)Subscription::where("status", "active")->where("gateway", "payhero")->sum("amount");
+        $payheroRevenue = (float)Subscription::paid()->where("gateway", "payhero")->sum("amount");
         $flutterwaveTotal = Subscription::where("gateway", "flutterwave")->count();
-        $flutterwaveRevenue = (float)Subscription::where("status", "active")->where("gateway", "flutterwave")->sum("amount");
+        $flutterwaveRevenue = (float)Subscription::paid()->where("gateway", "flutterwave")->sum("amount");
 
-        // Plan Duration Breakdown (Week vs Month)
-        $weekCount = Subscription::where("package_id", "like", "%week%")->where("status", "active")->count();
-        $weekRevenue = (float)Subscription::where("package_id", "like", "%week%")->where("status", "active")->sum("amount");
-        $monthCount = Subscription::where("package_id", "like", "%month%")->where("status", "active")->count();
-        $monthRevenue = (float)Subscription::where("package_id", "like", "%month%")->where("status", "active")->sum("amount");
-        $totalActivePlans = $weekCount + $monthCount;
-        $weekShare = $totalActivePlans > 0 ? round(($weekCount / $totalActivePlans) * 100, 1) : 0;
-        $monthShare = $totalActivePlans > 0 ? round(($monthCount / $totalActivePlans) * 100, 1) : 0;
+        // Plan Duration Breakdown (Week vs Month across all paid passes)
+        $weekCount = Subscription::paid()->where("package_id", "like", "%week%")->count();
+        $weekRevenue = (float)Subscription::paid()->where("package_id", "like", "%week%")->sum("amount");
+        $monthCount = Subscription::paid()->where("package_id", "like", "%month%")->count();
+        $monthRevenue = (float)Subscription::paid()->where("package_id", "like", "%month%")->sum("amount");
+        $totalPaidPlans = $weekCount + $monthCount;
+        $weekShare = $totalPaidPlans > 0 ? round(($weekCount / $totalPaidPlans) * 100, 1) : 0;
+        $monthShare = $totalPaidPlans > 0 ? round(($monthCount / $totalPaidPlans) * 100, 1) : 0;
 
         $metrics = [
             "totalRevenue" => $totalRevenue,
@@ -221,7 +237,7 @@ class RevenueController extends Controller
             ]),
         ]);
 
-        // Revoke any other active subscriptions for this device or username
+        // Revoke any other active subscriptions for this device or username (leave pending/failed history intact)
         Subscription::where(function ($q) use ($sub) {
             if (!empty($sub->device_id)) {
                 $q->orWhere("device_id", $sub->device_id);
@@ -231,6 +247,7 @@ class RevenueController extends Controller
             }
         })
         ->where("id", "!=", $sub->id)
+        ->where("status", "active")
         ->update([
             "status" => "revoked",
             "expires_at" => now()->subDay(),

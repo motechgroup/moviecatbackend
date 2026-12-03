@@ -121,9 +121,14 @@ class DashboardController extends Controller
             $totalDevicesCount = Device::count();
 
             $currency = (string)AppSetting::get("vault_subscription_currency", "KES");
-            $totalRevenue = (float)Subscription::where("status", "active")->sum("amount");
-            $thisMonthRevenue = (float)Subscription::where("status", "active")
-                ->where("starts_at", ">=", now()->startOfMonth())
+            $totalRevenue = (float)Subscription::paid()->sum("amount");
+            $thisMonthRevenue = (float)Subscription::paid()
+                ->where(function ($q) {
+                    $q->where("starts_at", ">=", now()->startOfMonth())
+                      ->orWhere(function ($sq) {
+                          $sq->whereNull("starts_at")->where("created_at", ">=", now()->startOfMonth());
+                      });
+                })
                 ->sum("amount");
             $activeSubscribers = Subscription::active()->count();
             $totalSearches = Schema::hasTable('search_logs') ? SearchLog::whereNotNull('title')->where('title', '!=', '')->count() : 0;
@@ -417,8 +422,8 @@ class DashboardController extends Controller
             $subRenewalRate = $totalDevicesCount > 0 ? round(($activeSubscribers / $totalDevicesCount) * 100, 1) : 0;
 
             $mpesaTotal = Schema::hasTable('subscriptions') ? Subscription::where('gateway', 'mpesa')->count() : 0;
-            $mpesaSuccess = Schema::hasTable('subscriptions') ? Subscription::where('gateway', 'mpesa')->where('status', 'active')->count() : 0;
-            $mpesaFailed = Schema::hasTable('subscriptions') ? Subscription::where('gateway', 'mpesa')->whereIn('status', ['failed', 'revoked'])->count() : 0;
+            $mpesaSuccess = Schema::hasTable('subscriptions') ? Subscription::paid()->where('gateway', 'mpesa')->count() : 0;
+            $mpesaFailed = Schema::hasTable('subscriptions') ? Subscription::where('gateway', 'mpesa')->where('status', 'failed')->count() : 0;
             $mpesaSuccessRate = $mpesaTotal > 0 ? round(($mpesaSuccess / $mpesaTotal) * 100, 1) : 100;
 
             $estStreamingBytes = $totalWatchSeconds * 190000;
