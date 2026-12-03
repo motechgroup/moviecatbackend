@@ -150,6 +150,12 @@
                                     ✔ Resolved
                                 </span>
                             @endif
+
+                            @if(($item->notified_count ?? 0) > 0)
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                    🔔 {{ $item->notified_count }} Notified
+                                </span>
+                            @endif
                         </div>
 
                         <div class="text-base sm:text-lg font-black text-white flex items-baseline gap-2 flex-wrap">
@@ -189,6 +195,14 @@
                             🔍 Details ({{ count($item->reports) }})
                         </button>
 
+                        <button
+                            type="button"
+                            onclick="document.getElementById('notify-found-{{ $idx }}').classList.toggle('hidden')"
+                            class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-400/40 text-xs font-extrabold transition-all"
+                        >
+                            🔔 {{ $item->resolved ? 'Notify Users' : 'Found & Notify' }}
+                        </button>
+
                         @if(!$item->resolved)
                             <form method="POST" action="{{ route('admin.missing-titles.resolveGroup') }}">
                                 @csrf
@@ -212,6 +226,71 @@
                             </button>
                         </form>
                     </div>
+                </div>
+
+                <!-- Inline "Found & Notify Users" Composer -->
+                <div id="notify-found-{{ $idx }}" class="hidden border-t border-sky-500/25 bg-sky-950/20 p-4 sm:p-5">
+                    <form method="POST" action="{{ route('admin.missing-titles.notifyFound') }}" class="space-y-3">
+                        @csrf
+                        @foreach($item->ids as $rid)
+                            <input type="hidden" name="ids[]" value="{{ $rid }}">
+                        @endforeach
+                        <input type="hidden" name="title" value="{{ $item->title }}">
+                        <input type="hidden" name="media_type" value="{{ $item->media_type }}">
+                        <input type="hidden" name="media_id" value="{{ $item->media_id }}">
+                        <input type="hidden" name="year" value="{{ $item->year }}">
+                        <input type="hidden" name="season" value="{{ $item->season }}">
+                        <input type="hidden" name="episode" value="{{ $item->episode }}">
+
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-extrabold text-sky-300">
+                                    🔔 Push "Title Found" Login Modal to {{ $item->affected_devices }} {{ $item->affected_devices === 1 ? 'User' : 'Users' }}
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-0.5">
+                                    Users who reported <strong class="text-white">{{ $item->title }}</strong> will see a popup modal with a direct <strong class="text-white">Watch Now</strong> button the next time they open MovieCat.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div class="md:col-span-2">
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Notification Message</label>
+                                <input
+                                    type="text"
+                                    name="message"
+                                    value="Good news! &quot;{{ $item->title }}&quot; is now available to stream and download on MovieCat."
+                                    class="w-full bg-[#12131A] border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-sky-400"
+                                />
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Poster URL (Optional)</label>
+                                <input
+                                    type="url"
+                                    name="poster_url"
+                                    value="{{ $item->poster ?? '' }}"
+                                    placeholder="https://image.tmdb.org/..."
+                                    class="w-full bg-[#12131A] border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onclick="document.getElementById('notify-found-{{ $idx }}').classList.add('hidden')"
+                                class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-extrabold transition-all"
+                            >
+                                🚀 Send Modal Alert &amp; Mark Found
+                            </button>
+                        </div>
+                    </form>
                 </div>
 
                 <!-- Expandable Individual Reports & Device Forensics -->

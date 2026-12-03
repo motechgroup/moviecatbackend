@@ -135,6 +135,7 @@ Route::prefix('admin')->group(function () {
         // Dedicated Missing Titles & Unplayable Stream Reports Page
         Route::get('/missing-titles', [DashboardController::class, 'missingTitles'])->name('admin.missing-titles.index');
         Route::get('/missing-titles/export', [DashboardController::class, 'exportMissingTitles'])->name('admin.missing-titles.export');
+        Route::post('/missing-titles/notify-found', [DashboardController::class, 'notifyFoundTitleGroup'])->name('admin.missing-titles.notifyFound');
         Route::post('/missing-titles/resolve-group', [DashboardController::class, 'resolveMissingTitleGroup'])->name('admin.missing-titles.resolveGroup');
         Route::delete('/missing-titles/delete-group', [DashboardController::class, 'deleteMissingTitleGroup'])->name('admin.missing-titles.deleteGroup');
 

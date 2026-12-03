@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\MediaController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TelemetryController;
@@ -25,6 +26,10 @@ Route::prefix('v1')->middleware('throttle:600,1')->group(function () {
 
     // Device Heartbeat & Registration (Active Devices Tracking)
     Route::post('/device/heartbeat', [DeviceController::class, 'heartbeat']);
+
+    // In-App Title Found Notifications (Modal push on login/launch)
+    Route::get('/notifications/pending', [NotificationController::class, 'pending'])->middleware('throttle:120,1');
+    Route::post('/notifications/ack', [NotificationController::class, 'ack'])->middleware('throttle:120,1');
 
     // Mobile Guest Token & Authentication (Strict Rate Limiting against Brute-Force)
     Route::post('/auth/guest-token', [AuthController::class, 'guestToken'])->middleware('throttle:20,1');

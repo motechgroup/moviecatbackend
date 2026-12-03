@@ -11,6 +11,7 @@ use App\Models\Device;
 use App\Models\Subscription;
 use App\Models\SearchLog;
 use App\Models\DownloadEvent;
+use App\Models\TitleNotification;
 use App\Models\WatchProgress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -2816,6 +2817,7 @@ class DashboardController extends Controller
                             'year' => $meta['year'] ?? null,
                             'season' => $season,
                             'episode' => $episode,
+                            'poster' => $meta['poster'] ?? null,
                             'is_user_reported' => $err->error_type === 'missing_title',
                             'issue_type' => $err->error_type,
                             'resolved' => (bool)$err->resolved,
@@ -2826,6 +2828,10 @@ class DashboardController extends Controller
                             'last_reported_at' => $err->created_at,
                             'reports' => [],
                         ];
+                    }
+
+                    if (empty($grouped[$gKey]['poster']) && !empty($meta['poster'])) {
+                        $grouped[$gKey]['poster'] = $meta['poster'];
                     }
 
                     $grouped[$gKey]['ids'][] = $err->id;
@@ -2861,8 +2867,19 @@ class DashboardController extends Controller
                     ];
                 }
 
+                $notifiedMap = [];
+                if (Schema::hasTable('title_notifications')) {
+                    $notifRows = TitleNotification::select('title', 'media_type', 'season', 'episode', DB::raw('COUNT(*) as cnt'))
+                        ->groupBy('title', 'media_type', 'season', 'episode')
+                        ->get();
+                    foreach ($notifRows as $nr) {
+                        $nk = strtolower(trim((string)$nr->title)) . '|' . ($nr->media_type ?: 'movie') . '|' . ($nr->season ?? '') . '|' . ($nr->episode ?? '');
+                        $notifiedMap[$nk] = (int)$nr->cnt;
+                    }
+                }
+
                 $groupedTitles = collect($grouped)
-                    ->map(function (array $row) {
+                    ->map(function (array $row) use ($notifiedMap) {
                         return (object)[
                             'group_key' => $row['group_key'],
                             'ids' => $row['ids'],
@@ -2872,6 +2889,8 @@ class DashboardController extends Controller
                             'year' => $row['year'],
                             'season' => $row['season'],
                             'episode' => $row['episode'],
+                            'poster' => $row['poster'] ?? null,
+                            'notified_count' => $notifiedMap[$row['group_key']] ?? 0,
                             'is_user_reported' => $row['is_user_reported'],
                             'issue_type' => $row['issue_type'],
                             'resolved' => $row['resolved'],
@@ -2901,6 +2920,86 @@ class DashboardController extends Controller
                 'search' => $search,
             ],
         ]);
+    }
+
+    public function notifyFoundTitleGroup(Request $request): RedirectResponse
+    {
+        $ids = array_filter(array_map('intval', (array)$request->input('ids', [])));
+        $title = trim((string)$request->input('title', ''));
+        if (empty($ids) || $title === '') {
+            return back()->with('error', 'Missing report IDs or title.');
+        }
+
+        if (!Schema::hasTable('title_notifications')) {
+            return back()->with('error', 'Notifications table not migrated yet. Please run php artisan migrate.');
+        }
+
+        $reports = AppError::whereIn('id', $ids)->get();
+        $deviceIds = $reports->pluck('device_id')
+            ->filter(fn ($d) => is_string($d) && trim($d) !== '')
+            ->unique()
+            ->values();
+
+        $mediaType = in_array($request->input('media_type'), ['movie', 'tv'], true)
+            ? $request->input('media_type')
+            : 'movie';
+        $mediaId = trim((string)$request->input('media_id', '')) ?: null;
+        $year = trim((string)$request->input('year', '')) ?: null;
+        $season = $request->filled('season') ? (int)$request->input('season') : null;
+        $episode = $request->filled('episode') ? (int)$request->input('episode') : null;
+        $posterUrl = trim((string)$request->input('poster_url', '')) ?: null;
+        $customMessage = trim((string)$request->input('message', ''));
+        if ($customMessage === '') {
+            $customMessage = "Good news! \"{$title}\" is now available to stream and download on MovieCat.";
+        }
+
+        $adminName = Auth::user()?->name ?: (Auth::user()?->email ?: 'Admin');
+        $notified = 0;
+
+        foreach ($deviceIds as $devId) {
+            $existing = TitleNotification::where('device_id', $devId)
+                ->where('title', $title)
+                ->where('media_type', $mediaType)
+                ->where('season', $season)
+                ->where('episode', $episode)
+                ->whereNull('seen_at')
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'media_id' => $mediaId ?: $existing->media_id,
+                    'year' => $year ?: $existing->year,
+                    'poster_url' => $posterUrl ?: $existing->poster_url,
+                    'message' => $customMessage,
+                    'notified_by' => $adminName,
+                ]);
+            } else {
+                TitleNotification::create([
+                    'device_id' => $devId,
+                    'title' => $title,
+                    'media_type' => $mediaType,
+                    'media_id' => $mediaId,
+                    'year' => $year,
+                    'season' => $season,
+                    'episode' => $episode,
+                    'poster_url' => $posterUrl,
+                    'message' => $customMessage,
+                    'notified_by' => $adminName,
+                ]);
+            }
+            $notified++;
+        }
+
+        AppError::whereIn('id', $ids)->update(['resolved' => true]);
+
+        if ($notified === 0) {
+            return back()->with('success', "Marked \"{$title}\" as resolved (no device IDs were attached to these reports).");
+        }
+
+        return back()->with(
+            'success',
+            "Marked \"{$title}\" as found & queued login modal notification for {$notified} " . ($notified === 1 ? 'user' : 'users') . '!'
+        );
     }
 
     public function resolveMissingTitleGroup(Request $request): RedirectResponse
