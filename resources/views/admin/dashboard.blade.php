@@ -36,7 +36,7 @@
             </div>
 
             <!-- Missing Title Reports Quick Link -->
-            <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
+            <a href="{{ route('admin.missing-titles.index') }}" class="px-3.5 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
                 <span>🚩</span>
                 <span>Missing Titles</span>
                 @if(($missingTitlesCount ?? 0) > 0)
@@ -196,15 +196,20 @@
                 </h2>
                 <p class="text-xs text-slate-400 mt-0.5">Titles users reported as missing or unavailable when fetching stream qualities.</p>
             </div>
-            <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all self-start sm:self-auto">
-                Open Missing Titles Watchlist &rarr;
-            </a>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('admin.errors.index') }}" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold transition-all">
+                    Error Logs
+                </a>
+                <a href="{{ route('admin.missing-titles.index') }}" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all">
+                    Open Missing Titles Page &rarr;
+                </a>
+            </div>
         </div>
 
         @if(isset($missingTitleReports) && $missingTitleReports->count() > 0)
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 @foreach($missingTitleReports as $mr)
-                    <a href="{{ route('admin.downloads.index') }}#unplayable-watchlist" class="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-amber-500/[0.06] border border-white/10 hover:border-amber-500/30 transition-all flex items-center justify-between gap-3">
+                    <a href="{{ route('admin.missing-titles.index', ['search' => $mr->title]) }}" class="p-3.5 rounded-2xl bg-white/[0.03] hover:bg-amber-500/[0.06] border border-white/10 hover:border-amber-500/30 transition-all flex items-center justify-between gap-3">
                         <div class="min-w-0">
                             <div class="text-xs font-bold text-white truncate">
                                 {{ $mr->title }}@if(!empty($mr->year)) <span class="text-slate-500 font-normal">({{ $mr->year }})</span>@endif

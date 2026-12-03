@@ -2736,4 +2736,247 @@ class DashboardController extends Controller
         return view('admin.changelog', compact('releases', 'stats'));
     }
 
+    /**
+     * Dedicated Missing Titles & Unplayable Stream Reports Page
+     */
+    public function missingTitles(Request $request): View
+    {
+        $issueTypes = ['missing_title', 'missing_stream', 'unplayable_stream', 'unplayable_title'];
+        $statusFilter = $request->query('status', 'unresolved'); // unresolved | resolved | all
+        $issueFilter = $request->query('issue', '');
+        $mediaTypeFilter = $request->query('media_type', '');
+        $search = trim((string)$request->query('search', ''));
+
+        $stats = [
+            'unresolvedTitles' => 0,
+            'userReported' => 0,
+            'missingStream' => 0,
+            'unplayable' => 0,
+            'resolvedReports' => 0,
+            'totalReports' => 0,
+        ];
+
+        $groupedTitles = collect();
+
+        try {
+            if (Schema::hasTable('app_errors')) {
+                $stats['userReported'] = AppError::where('error_type', 'missing_title')->where('resolved', false)->count();
+                $stats['missingStream'] = AppError::where('error_type', 'missing_stream')->where('resolved', false)->count();
+                $stats['unplayable'] = AppError::whereIn('error_type', ['unplayable_stream', 'unplayable_title'])->where('resolved', false)->count();
+                $stats['resolvedReports'] = AppError::whereIn('error_type', $issueTypes)->where('resolved', true)->count();
+
+                $query = AppError::with('device')->whereIn('error_type', $issueTypes);
+                if ($statusFilter === 'unresolved') {
+                    $query->where('resolved', false);
+                } elseif ($statusFilter === 'resolved') {
+                    $query->where('resolved', true);
+                }
+
+                if ($issueFilter !== '' && in_array($issueFilter, $issueTypes, true)) {
+                    $query->where('error_type', $issueFilter);
+                }
+
+                $rows = $query->orderByDesc('created_at')->take(500)->get();
+                $grouped = [];
+
+                foreach ($rows as $err) {
+                    $meta = is_array($err->metadata) ? $err->metadata : [];
+                    $title = trim((string)($meta['title'] ?? ''));
+                    if ($title === '') {
+                        $parts = explode(':', (string)$err->error_message, 2);
+                        $title = trim($parts[0] ?? 'Unknown Title');
+                    }
+                    $mType = $meta['media_type'] ?? 'movie';
+                    if ($mediaTypeFilter !== '' && $mType !== $mediaTypeFilter) {
+                        continue;
+                    }
+
+                    $season = isset($meta['season']) ? (int)$meta['season'] : null;
+                    $episode = isset($meta['episode']) ? (int)$meta['episode'] : null;
+                    $reason = (string)($meta['reason'] ?? $err->error_message);
+
+                    if ($search !== '') {
+                        $haystack = strtolower(
+                            $title . ' ' . ($meta['media_id'] ?? '') . ' ' . $reason . ' ' .
+                            ($err->device_id ?? '') . ' ' . ($err->device?->username ?? '')
+                        );
+                        if (!str_contains($haystack, strtolower($search))) {
+                            continue;
+                        }
+                    }
+
+                    $gKey = strtolower($title) . '|' . $mType . '|' . ($season ?? '') . '|' . ($episode ?? '');
+                    if (!isset($grouped[$gKey])) {
+                        $grouped[$gKey] = [
+                            'group_key' => $gKey,
+                            'ids' => [],
+                            'title' => $title,
+                            'media_type' => $mType,
+                            'media_id' => $meta['media_id'] ?? null,
+                            'year' => $meta['year'] ?? null,
+                            'season' => $season,
+                            'episode' => $episode,
+                            'is_user_reported' => $err->error_type === 'missing_title',
+                            'issue_type' => $err->error_type,
+                            'resolved' => (bool)$err->resolved,
+                            'report_count' => 0,
+                            'devices' => [],
+                            'resolutions' => [],
+                            'last_reason' => $reason,
+                            'last_reported_at' => $err->created_at,
+                            'reports' => [],
+                        ];
+                    }
+
+                    $grouped[$gKey]['ids'][] = $err->id;
+                    $grouped[$gKey]['report_count']++;
+                    if ($err->error_type === 'missing_title') {
+                        $grouped[$gKey]['is_user_reported'] = true;
+                        $grouped[$gKey]['issue_type'] = 'missing_title';
+                    }
+                    if (!$err->resolved) {
+                        $grouped[$gKey]['resolved'] = false;
+                    }
+                    if ($err->device_id) {
+                        $grouped[$gKey]['devices'][$err->device_id] = true;
+                    }
+                    if (!empty($meta['quality'])) {
+                        $grouped[$gKey]['resolutions'][(string)$meta['quality']] = true;
+                    }
+
+                    $grouped[$gKey]['reports'][] = (object)[
+                        'id' => $err->id,
+                        'error_type' => $err->error_type,
+                        'screen' => $err->screen ?: 'App',
+                        'reason' => $reason,
+                        'quality' => $meta['quality'] ?? null,
+                        'device_id' => $err->device_id,
+                        'username' => $err->device?->username ?: 'MovieCat User',
+                        'device_model' => $meta['device_model'] ?? ($err->device?->device_name ?: 'Mobile Device'),
+                        'os_version' => $meta['os_version'] ?? ($err->device?->os_version ?: ''),
+                        'platform' => $err->platform ?: ($err->device?->platform ?: 'android'),
+                        'app_version' => $err->app_version ?: '1.0.0',
+                        'resolved' => (bool)$err->resolved,
+                        'created_at' => $err->created_at,
+                    ];
+                }
+
+                $groupedTitles = collect($grouped)
+                    ->map(function (array $row) {
+                        return (object)[
+                            'group_key' => $row['group_key'],
+                            'ids' => $row['ids'],
+                            'title' => $row['title'],
+                            'media_type' => $row['media_type'],
+                            'media_id' => $row['media_id'],
+                            'year' => $row['year'],
+                            'season' => $row['season'],
+                            'episode' => $row['episode'],
+                            'is_user_reported' => $row['is_user_reported'],
+                            'issue_type' => $row['issue_type'],
+                            'resolved' => $row['resolved'],
+                            'report_count' => $row['report_count'],
+                            'affected_devices' => count($row['devices']),
+                            'resolutions' => array_keys($row['resolutions']),
+                            'last_reason' => $row['last_reason'],
+                            'last_reported_at' => $row['last_reported_at'],
+                            'reports' => $row['reports'],
+                        ];
+                    })
+                    ->sortByDesc(fn ($item) => ($item->is_user_reported ? 100000 : 0) + $item->report_count)
+                    ->values();
+
+                $stats['unresolvedTitles'] = $groupedTitles->where('resolved', false)->count();
+                $stats['totalReports'] = $rows->count();
+            }
+        } catch (Throwable) {}
+
+        return view('admin.missing-titles', [
+            'groupedTitles' => $groupedTitles,
+            'stats' => $stats,
+            'filters' => [
+                'status' => $statusFilter,
+                'issue' => $issueFilter,
+                'media_type' => $mediaTypeFilter,
+                'search' => $search,
+            ],
+        ]);
+    }
+
+    public function resolveMissingTitleGroup(Request $request): RedirectResponse
+    {
+        $ids = array_filter(array_map('intval', (array)$request->input('ids', [])));
+        if (empty($ids)) {
+            return back()->with('error', 'No report IDs specified.');
+        }
+
+        AppError::whereIn('id', $ids)->update(['resolved' => true]);
+        return back()->with('success', 'Marked ' . count($ids) . ' report(s) as resolved.');
+    }
+
+    public function deleteMissingTitleGroup(Request $request): RedirectResponse
+    {
+        $ids = array_filter(array_map('intval', (array)$request->input('ids', [])));
+        if (empty($ids)) {
+            return back()->with('error', 'No report IDs specified.');
+        }
+
+        AppError::whereIn('id', $ids)->delete();
+        return back()->with('success', 'Deleted ' . count($ids) . ' missing title report(s).');
+    }
+
+    public function exportMissingTitles(Request $request)
+    {
+        $issueTypes = ['missing_title', 'missing_stream', 'unplayable_stream', 'unplayable_title'];
+        $rows = AppError::with('device')
+            ->whereIn('error_type', $issueTypes)
+            ->orderByDesc('created_at')
+            ->limit(2000)
+            ->get();
+
+        $filename = 'moviecat-missing-titles-' . now()->format('Y-m-d_His') . '.csv';
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, [
+                'Reported At',
+                'Title',
+                'Year',
+                'Type',
+                'Season',
+                'Episode',
+                'Media ID',
+                'Issue Type',
+                'Resolution',
+                'Reason',
+                'Screen',
+                'User / Device',
+                'Platform',
+                'App Version',
+                'Resolved',
+            ]);
+
+            foreach ($rows as $err) {
+                $meta = is_array($err->metadata) ? $err->metadata : [];
+                fputcsv($out, [
+                    $err->created_at?->format('Y-m-d H:i:s') ?? '',
+                    $meta['title'] ?? $err->error_message,
+                    $meta['year'] ?? '',
+                    $meta['media_type'] ?? 'movie',
+                    $meta['season'] ?? '',
+                    $meta['episode'] ?? '',
+                    $meta['media_id'] ?? '',
+                    $err->error_type,
+                    $meta['quality'] ?? '',
+                    $meta['reason'] ?? $err->error_message,
+                    $err->screen ?? '',
+                    ($err->device?->username ?: 'MovieCat User') . ' (' . ($err->device_id ?? '') . ')',
+                    $err->platform ?? '',
+                    $err->app_version ?? '',
+                    $err->resolved ? 'YES' : 'NO',
+                ]);
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
 }

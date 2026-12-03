@@ -132,6 +132,12 @@ Route::prefix('admin')->group(function () {
         Route::delete('/errors/{id}', [DashboardController::class, 'deleteError'])->name('admin.errors.delete');
         Route::post('/errors/clear-resolved', [DashboardController::class, 'clearResolvedErrors'])->name('admin.errors.clear');
 
+        // Dedicated Missing Titles & Unplayable Stream Reports Page
+        Route::get('/missing-titles', [DashboardController::class, 'missingTitles'])->name('admin.missing-titles.index');
+        Route::get('/missing-titles/export', [DashboardController::class, 'exportMissingTitles'])->name('admin.missing-titles.export');
+        Route::post('/missing-titles/resolve-group', [DashboardController::class, 'resolveMissingTitleGroup'])->name('admin.missing-titles.resolveGroup');
+        Route::delete('/missing-titles/delete-group', [DashboardController::class, 'deleteMissingTitleGroup'])->name('admin.missing-titles.deleteGroup');
+
         // Revenue & Subscriptions Management
         Route::get('/revenue', [\App\Http\Controllers\Admin\RevenueController::class, 'index'])->name('admin.revenue.index');
         Route::get('/searches', [DashboardController::class, 'searches'])->name('admin.searches.index');

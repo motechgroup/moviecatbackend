@@ -491,8 +491,13 @@
                 </h3>
                 <p class="text-xs text-slate-400 mt-0.5">Titles and episodes where mobile clients found zero streams or hit unrecoverable playback failures.</p>
             </div>
-            <div class="text-xs font-mono text-amber-400">
-                {{ isset($unplayableTitles) ? $unplayableTitles->count() : 0 }} titles flagged
+            <div class="flex items-center gap-3">
+                <span class="text-xs font-mono text-amber-400">
+                    {{ isset($unplayableTitles) ? $unplayableTitles->count() : 0 }} titles flagged
+                </span>
+                <a href="{{ route('admin.missing-titles.index') }}" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all">
+                    Open Full Page &rarr;
+                </a>
             </div>
         </div>
 
