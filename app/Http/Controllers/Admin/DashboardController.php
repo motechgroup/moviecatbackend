@@ -2868,18 +2868,27 @@ class DashboardController extends Controller
                 }
 
                 $notifiedMap = [];
+                $pendingUserMap = [];
                 if (Schema::hasTable('title_notifications')) {
-                    $notifRows = TitleNotification::select('title', 'media_type', 'season', 'episode', DB::raw('COUNT(*) as cnt'))
+                    $notifRows = TitleNotification::select(
+                        'title',
+                        'media_type',
+                        'season',
+                        'episode',
+                        DB::raw('COUNT(*) as total_cnt'),
+                        DB::raw('SUM(CASE WHEN seen_at IS NULL THEN 1 ELSE 0 END) as pending_cnt')
+                    )
                         ->groupBy('title', 'media_type', 'season', 'episode')
                         ->get();
                     foreach ($notifRows as $nr) {
                         $nk = strtolower(trim((string)$nr->title)) . '|' . ($nr->media_type ?: 'movie') . '|' . ($nr->season ?? '') . '|' . ($nr->episode ?? '');
-                        $notifiedMap[$nk] = (int)$nr->cnt;
+                        $notifiedMap[$nk] = (int)$nr->total_cnt;
+                        $pendingUserMap[$nk] = (int)$nr->pending_cnt;
                     }
                 }
 
                 $groupedTitles = collect($grouped)
-                    ->map(function (array $row) use ($notifiedMap) {
+                    ->map(function (array $row) use ($notifiedMap, $pendingUserMap) {
                         return (object)[
                             'group_key' => $row['group_key'],
                             'ids' => $row['ids'],
@@ -2891,6 +2900,7 @@ class DashboardController extends Controller
                             'episode' => $row['episode'],
                             'poster' => $row['poster'] ?? null,
                             'notified_count' => $notifiedMap[$row['group_key']] ?? 0,
+                            'pending_user_count' => $pendingUserMap[$row['group_key']] ?? 0,
                             'is_user_reported' => $row['is_user_reported'],
                             'issue_type' => $row['issue_type'],
                             'resolved' => $row['resolved'],
@@ -2990,15 +3000,15 @@ class DashboardController extends Controller
             $notified++;
         }
 
-        AppError::whereIn('id', $ids)->update(['resolved' => true]);
-
         if ($notified === 0) {
+            AppError::whereIn('id', $ids)->update(['resolved' => true]);
             return back()->with('success', "Marked \"{$title}\" as resolved (no device IDs were attached to these reports).");
         }
 
+        // Keep reports open until the user opens the title or clicks "Noted" in the popup modal
         return back()->with(
             'success',
-            "Marked \"{$title}\" as found & queued login modal notification for {$notified} " . ($notified === 1 ? 'user' : 'users') . '!'
+            "Queued popup modal alert for {$notified} " . ($notified === 1 ? 'user' : 'users') . "! Report will auto-resolve once they check out \"{$title}\" or click Noted."
         );
     }
 

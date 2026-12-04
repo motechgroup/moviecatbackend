@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppError;
 use App\Models\TitleNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -76,7 +77,49 @@ class NotificationController extends Controller
                 $query->whereIn('id', $ids);
             }
 
-            $count = $query->update(['seen_at' => now()]);
+            $matchedNotifications = $query->get();
+            if ($matchedNotifications->isEmpty()) {
+                return response()->json(['ok' => true, 'acknowledged' => 0]);
+            }
+
+            $count = TitleNotification::whereIn('id', $matchedNotifications->pluck('id'))
+                ->update(['seen_at' => now()]);
+
+            // Auto-resolve this user's matching missing-title reports now that they checked out the title or clicked "Noted"
+            if (Schema::hasTable('app_errors')) {
+                $issueTypes = ['missing_title', 'missing_stream', 'unplayable_stream', 'unplayable_title'];
+                $deviceReports = AppError::where('device_id', $deviceId)
+                    ->whereIn('error_type', $issueTypes)
+                    ->where('resolved', false)
+                    ->get();
+
+                $reportIdsToResolve = [];
+                foreach ($matchedNotifications as $notif) {
+                    $notifTitle = strtolower(trim((string)$notif->title));
+                    $notifMediaId = $notif->media_id ? (string)$notif->media_id : null;
+
+                    foreach ($deviceReports as $rep) {
+                        $meta = is_array($rep->metadata) ? $rep->metadata : [];
+                        $repTitle = strtolower(trim((string)($meta['title'] ?? '')));
+                        if ($repTitle === '') {
+                            $parts = explode(':', (string)$rep->error_message, 2);
+                            $repTitle = strtolower(trim($parts[0] ?? ''));
+                        }
+                        $repMediaId = isset($meta['media_id']) ? (string)$meta['media_id'] : null;
+
+                        $matchesTitle = $notifTitle !== '' && $repTitle === $notifTitle;
+                        $matchesId = $notifMediaId !== null && $repMediaId !== null && $notifMediaId === $repMediaId;
+
+                        if ($matchesTitle || $matchesId) {
+                            $reportIdsToResolve[] = $rep->id;
+                        }
+                    }
+                }
+
+                if (!empty($reportIdsToResolve)) {
+                    AppError::whereIn('id', array_unique($reportIdsToResolve))->update(['resolved' => true]);
+                }
+            }
 
             return response()->json([
                 'ok' => true,

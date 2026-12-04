@@ -152,9 +152,15 @@
                             @endif
 
                             @if(($item->notified_count ?? 0) > 0)
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                                    🔔 {{ $item->notified_count }} Notified
-                                </span>
+                                @if(($item->pending_user_count ?? 0) > 0)
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-400/40">
+                                        🔔 Notified • {{ $item->pending_user_count }} Awaiting User
+                                    </span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                        🔔 {{ $item->notified_count }} Seen by User
+                                    </span>
+                                @endif
                             @endif
                         </div>
 
@@ -248,7 +254,7 @@
                                     🔔 Push "Title Found" Login Modal to {{ $item->affected_devices }} {{ $item->affected_devices === 1 ? 'User' : 'Users' }}
                                 </div>
                                 <p class="text-[11px] text-slate-400 mt-0.5">
-                                    Users who reported <strong class="text-white">{{ $item->title }}</strong> will see a popup modal with a direct <strong class="text-white">Watch Now</strong> button the next time they open MovieCat.
+                                    Users who reported <strong class="text-white">{{ $item->title }}</strong> will see a popup modal every time they open MovieCat until they either check out the title or click <strong class="text-white">Noted</strong> — at which point the report auto-resolves.
                                 </p>
                             </div>
                         </div>
@@ -287,7 +293,7 @@
                                 type="submit"
                                 class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-extrabold transition-all"
                             >
-                                🚀 Send Modal Alert &amp; Mark Found
+                                🚀 Send Popup Modal Alert
                             </button>
                         </div>
                     </form>
