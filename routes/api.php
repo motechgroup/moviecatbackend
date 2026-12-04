@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ConfigController;
 use App\Http\Controllers\Api\DeviceController;
 use App\Http\Controllers\Api\MediaController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\StreamProxyController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\TelemetryController;
@@ -42,6 +43,8 @@ Route::prefix('v1')->middleware('throttle:600,1')->group(function () {
     });
 
     // Media Catalog & Streams
+    Route::match(['get', 'head'], '/stream/proxy', [StreamProxyController::class, 'proxy'])
+        ->withoutMiddleware('throttle:600,1');
     Route::get('/featured', [MediaController::class, 'featured']);
     Route::get('/trending', [MediaController::class, 'trending']);
     Route::get('/trending/country', [MediaController::class, 'trendingByCountry']);

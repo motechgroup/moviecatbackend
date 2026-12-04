@@ -24,6 +24,17 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 relative z-10">
+            @if($groupedTitles->count() > 0)
+                <button
+                    type="button"
+                    id="copy-all-missing-btn"
+                    onclick="copyAllMissingTitles()"
+                    class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold transition-all flex items-center gap-1.5"
+                >
+                    <span>📋</span>
+                    <span>Copy All for Chat</span>
+                </button>
+            @endif
             <a href="{{ route('admin.missing-titles.export') }}" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-1.5">
                 <span>📥</span>
                 <span>Export CSV</span>
@@ -193,6 +204,23 @@
 
                     <!-- Right: Actions -->
                     <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        @php
+                            $copyEp = ($item->season && $item->episode) ? " S{$item->season}:E{$item->episode}" : '';
+                            $copyYear = !empty($item->year) ? " ({$item->year})" : '';
+                            $copyId = !empty($item->media_id) ? " | TMDB: {$item->media_id}" : '';
+                            $copyRes = !empty($item->resolutions) ? ' | Res: ' . implode(', ', $item->resolutions) : '';
+                            $copySummary = "{$item->title}{$copyYear}{$copyEp} [" . strtoupper($item->media_type) . "{$copyId}] — {$item->issue_type}{$copyRes} — {$item->last_reason}";
+                        @endphp
+                        <button
+                            type="button"
+                            data-copy-text="{{ $copySummary }}"
+                            onclick="copySingleMissingTitle(this)"
+                            class="missing-copy-item px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-200 border border-white/15 text-xs font-bold transition-all"
+                            title="Copy title & error details for troubleshooting"
+                        >
+                            📋 Copy
+                        </button>
+
                         <button
                             type="button"
                             onclick="document.getElementById('missing-detail-{{ $idx }}').classList.toggle('hidden')"
@@ -368,4 +396,56 @@
     </div>
 
 </div>
+
+<script>
+function copyToClipboardText(text, onDone) {
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(onDone).catch(function() {
+            fallbackCopyText(text, onDone);
+        });
+    } else {
+        fallbackCopyText(text, onDone);
+    }
+}
+
+function fallbackCopyText(text, onDone) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    if (onDone) onDone();
+}
+
+function copySingleMissingTitle(btn) {
+    var text = btn.getAttribute('data-copy-text') || '';
+    if (!text) return;
+    var original = btn.innerHTML;
+    copyToClipboardText(text, function() {
+        btn.innerHTML = '✔ Copied!';
+        setTimeout(function() { btn.innerHTML = original; }, 1600);
+    });
+}
+
+function copyAllMissingTitles() {
+    var buttons = document.querySelectorAll('.missing-copy-item');
+    var lines = [];
+    buttons.forEach(function(b, idx) {
+        var t = b.getAttribute('data-copy-text');
+        if (t) lines.push((idx + 1) + '. ' + t);
+    });
+    if (lines.length === 0) return;
+    var btn = document.getElementById('copy-all-missing-btn');
+    var original = btn ? btn.innerHTML : '';
+    copyToClipboardText(lines.join('\n'), function() {
+        if (btn) {
+            btn.innerHTML = '<span>✔</span><span>Copied ' + lines.length + ' Titles!</span>';
+            setTimeout(function() { btn.innerHTML = original; }, 1800);
+        }
+    });
+}
+</script>
 @endsection
