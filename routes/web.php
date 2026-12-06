@@ -64,6 +64,50 @@ Route::get('/share/{mediaType}/{id?}', function (\Illuminate\Http\Request $reque
     ));
 })->whereIn('mediaType', ['movie', 'tv'])->name('share.media');
 
+// White-labeled MovieCat Multi-Server Fallback Player (hides third-party domains on OTA installs)
+Route::get('/watch/{mediaType}/{id}', function (\Illuminate\Http\Request $request, string $mediaType, string $id) {
+    $type = $mediaType === 'tv' ? 'tv' : 'movie';
+    $cleanId = preg_replace('/[^0-9]/', '', $id);
+    if ($cleanId === '') {
+        abort(404);
+    }
+
+    $title = trim((string)$request->query('t', 'MovieCat Stream')) ?: 'MovieCat Stream';
+    $season = max(1, (int)$request->query('s', 1));
+    $episode = max(1, (int)$request->query('e', 1));
+    $epLabel = $type === 'tv' ? " • S{$season} E{$episode}" : '';
+    $vidlinkQuery = 'primaryColor=E50914&secondaryColor=1A1C24&iconColor=FFFFFF&autoplay=true&title=false';
+
+    $servers = [
+        [
+            'label' => 'Server 1',
+            'url' => $type === 'tv'
+                ? "https://vidlink.pro/tv/{$cleanId}/{$season}/{$episode}?{$vidlinkQuery}&nextbutton=true"
+                : "https://vidlink.pro/movie/{$cleanId}?{$vidlinkQuery}",
+        ],
+        [
+            'label' => 'Server 2',
+            'url' => $type === 'tv'
+                ? "https://embedmaster.link/tv/{$cleanId}/{$season}/{$episode}"
+                : "https://embedmaster.link/movie/{$cleanId}",
+        ],
+        [
+            'label' => 'Server 3',
+            'url' => $type === 'tv'
+                ? "https://vidsrc.me/embed/tv?tmdb={$cleanId}&season={$season}&episode={$episode}"
+                : "https://vidsrc.me/embed/movie?tmdb={$cleanId}",
+        ],
+        [
+            'label' => 'Server 4',
+            'url' => $type === 'tv'
+                ? "https://autoembed.co/tv/tmdb/{$cleanId}-{$season}-{$episode}"
+                : "https://autoembed.co/movie/tmdb/{$cleanId}",
+        ],
+    ];
+
+    return view('watch.embed', compact('title', 'epLabel', 'servers'));
+})->whereIn('mediaType', ['movie', 'tv'])->name('watch.embed');
+
 // Public Flutterwave v4 Checkout Routes (Mobile Money & AES-256-GCM Card Processing)
 Route::get('/checkout/flutterwave/{reference}', [SubscriptionController::class, 'showFlutterwaveV4Checkout'])
     ->name('flutterwave.checkout.show');
