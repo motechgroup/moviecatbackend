@@ -362,16 +362,32 @@
                     </div>
                 </div>
 
-                <!-- Announcement Banner -->
+                <!-- Update Announcement Modal (What's New + Forced OTA Refresh) -->
                 <div class="pt-4 border-t border-white/10 space-y-3">
                     <div class="flex items-center justify-between">
-                        <h3 class="text-sm font-extrabold text-white">Home Announcement Banner</h3>
-                        <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-white">What's New Update Modal</h3>
+                            <p class="text-[11px] text-slate-400">Shown once per announcement to all users. Tapping "Noted" closes it forever and refreshes the app for OTA updates.</p>
+                        </div>
+                        <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer shrink-0">
                             <input type="checkbox" name="announcement_active" value="1" {{ ($settings['announcement_active'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-amber-500 rounded">
-                            <span class="font-bold">Show Banner</span>
+                            <span class="font-bold">Broadcast Active</span>
                         </label>
                     </div>
-                    <textarea name="announcement_text" rows="2" placeholder="Optional announcement message shown on home screen..." class="field-input">{{ $settings['announcement_text'] }}</textarea>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-bold text-slate-400 mb-1">Modal Title</label>
+                            <input type="text" name="announcement_title" value="{{ $settings['announcement_title'] ?? "What's New in MovieCat v3.0.0" }}" placeholder="What's New in MovieCat v3.0.0" class="field-input">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-slate-400 mb-1">Version Badge</label>
+                            <input type="text" name="announcement_version" value="{{ $settings['announcement_version'] ?? '3.0.0' }}" placeholder="3.0.0" class="field-input">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 mb-1">Update Highlights (one line per bullet)</label>
+                        <textarea name="announcement_text" rows="4" placeholder="Enter intro line + one update highlight per line..." class="field-input">{{ $settings['announcement_text'] }}</textarea>
+                    </div>
                 </div>
             </div>
         </div>

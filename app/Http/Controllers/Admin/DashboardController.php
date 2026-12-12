@@ -2090,7 +2090,9 @@ class DashboardController extends Controller
         $settings = [
             'app_color_theme' => (string)AppSetting::get('app_color_theme', 'default'),
             'announcement_active' => (bool)AppSetting::get('announcement_active', true),
-            'announcement_text' => AppSetting::get('announcement_text', 'MovieCat v3.0.0 is live! Direct HD streaming, instant home carousels & 3x faster offline downloads.'),
+            'announcement_title' => (string)AppSetting::get('announcement_title', "What's New in MovieCat v3.0.0"),
+            'announcement_version' => (string)AppSetting::get('announcement_version', '3.0.0'),
+            'announcement_text' => AppSetting::get('announcement_text', "We've rolled out a major upgrade to MovieCat!\nMissing titles & playback issues fixed across movies and TV shows\nNew TikTok-style Short Dramas tab with swipe feed & downloads\nWatched episodes now marked as Played with Continue Watching"),
             'latest_app_version' => AppSetting::get('latest_app_version', '3.0.0'),
             'latest_version_code' => AppSetting::get('latest_version_code', '2'),
             'min_app_version' => AppSetting::get('min_app_version', '1.0.0'),
@@ -2162,6 +2164,8 @@ class DashboardController extends Controller
     public function updateSettings(Request $request): RedirectResponse
     {
         $data = $request->validate([
+            'announcement_title' => 'nullable|string|max:120',
+            'announcement_version' => 'nullable|string|max:32',
             'announcement_text' => 'nullable|string',
             'min_app_version' => 'nullable|string',
         ]);
@@ -2253,14 +2257,22 @@ class DashboardController extends Controller
             AppSetting::set('vault_subscription_package_name', trim($request->input('vault_subscription_package_name')), 'subscription');
         }
 
-        if (!empty($data['announcement_text'])) {
-            AppSetting::set('announcement_text', $data['announcement_text'], 'general');
-            AppSetting::set('announcement_banner', [
-                'active' => (bool)$request->has('announcement_active'),
-                'text' => $data['announcement_text'],
-                'type' => 'info',
-            ], 'general');
-        }
+        $annTitle = trim((string)($data['announcement_title'] ?? AppSetting::get('announcement_title', "What's New in MovieCat v3.0.0")));
+        $annVersion = trim((string)($data['announcement_version'] ?? AppSetting::get('announcement_version', '3.0.0')));
+        $annText = trim((string)($data['announcement_text'] ?? AppSetting::get('announcement_text', '')));
+        $annActive = (bool)$request->has('announcement_active');
+
+        AppSetting::set('announcement_title', $annTitle, 'general');
+        AppSetting::set('announcement_version', $annVersion, 'general');
+        AppSetting::set('announcement_text', $annText, 'general');
+        AppSetting::set('announcement_banner', [
+            'id' => substr(md5($annTitle . '|' . $annVersion . '|' . $annText), 0, 12),
+            'active' => $annActive,
+            'title' => $annTitle,
+            'version' => $annVersion,
+            'text' => $annText,
+            'type' => 'update',
+        ], 'general');
 
         if (!empty($data['min_app_version'])) {
             AppSetting::set('min_app_version', $data['min_app_version'], 'general');

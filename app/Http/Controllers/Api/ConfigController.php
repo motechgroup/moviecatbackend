@@ -129,11 +129,29 @@ class ConfigController extends Controller
                 "enabled" => (bool)AppSetting::get("moviecat_ads_enabled", true),
                 "items" => AppSetting::get("moviecat_ads_items", []),
             ],
-            "announcement" => AppSetting::get("announcement_banner", [
-                "active" => false,
-                "text" => "",
-                "type" => "info",
-            ]),
+            "announcement" => (function() {
+                $banner = AppSetting::get("announcement_banner", [
+                    "active" => false,
+                    "title" => "What's New in MovieCat v3.0.0",
+                    "version" => "3.0.0",
+                    "text" => "",
+                    "type" => "update",
+                ]);
+                if (!is_array($banner)) {
+                    $banner = ["active" => false, "text" => "", "type" => "update"];
+                }
+                $title = (string)($banner["title"] ?? AppSetting::get("announcement_title", "What's New in MovieCat v3.0.0"));
+                $version = (string)($banner["version"] ?? AppSetting::get("announcement_version", "3.0.0"));
+                $text = (string)($banner["text"] ?? AppSetting::get("announcement_text", ""));
+                return [
+                    "id" => (string)($banner["id"] ?? substr(md5($title . "|" . $version . "|" . $text), 0, 12)),
+                    "active" => (bool)($banner["active"] ?? false),
+                    "title" => $title,
+                    "version" => $version,
+                    "text" => $text,
+                    "type" => (string)($banner["type"] ?? "update"),
+                ];
+            })(),
             "features" => [
                 "downloads" => (bool)AppSetting::get("feature_downloads_enabled", true),
                 "resumeModal" => (bool)AppSetting::get("feature_resume_modal_enabled", true),
