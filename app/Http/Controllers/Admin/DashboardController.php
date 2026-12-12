@@ -3012,6 +3012,137 @@ class DashboardController extends Controller
         );
     }
 
+    public function resolveAllMissingTitles(Request $request): RedirectResponse
+    {
+        $issueTypes = ['missing_title', 'missing_stream', 'unplayable_stream'];
+        $issueFilter = trim((string)$request->input('issue', ''));
+
+        $query = AppError::whereIn('error_type', $issueTypes)->where('resolved', false);
+        if (in_array($issueFilter, $issueTypes, true)) {
+            $query->where('error_type', $issueFilter);
+        }
+
+        $count = $query->update(['resolved' => true]);
+
+        return back()->with(
+            'success',
+            $count > 0
+                ? "Resolved all {$count} open missing title report(s)."
+                : 'All missing title reports are already resolved.'
+        );
+    }
+
+    public function notifyAllMissingTitles(Request $request): RedirectResponse
+    {
+        if (!Schema::hasTable('title_notifications')) {
+            return back()->with('error', 'Notifications table not migrated yet. Please run php artisan migrate.');
+        }
+
+        $issueTypes = ['missing_title', 'missing_stream', 'unplayable_stream'];
+        $issueFilter = trim((string)$request->input('issue', ''));
+
+        $query = AppError::whereIn('error_type', $issueTypes)->where('resolved', false);
+        if (in_array($issueFilter, $issueTypes, true)) {
+            $query->where('error_type', $issueFilter);
+        }
+
+        $reports = $query->orderByDesc('created_at')->limit(2000)->get();
+        if ($reports->isEmpty()) {
+            return back()->with('error', 'No open missing title reports to notify.');
+        }
+
+        $adminName = Auth::user()?->name ?: (Auth::user()?->email ?: 'Admin');
+        $seenDeviceTitle = [];
+        $uniqueDevices = [];
+        $alertsQueued = 0;
+        $orphanReportIds = [];
+
+        foreach ($reports as $err) {
+            $devId = is_string($err->device_id) ? trim($err->device_id) : '';
+            if ($devId === '') {
+                $orphanReportIds[] = $err->id;
+                continue;
+            }
+
+            $meta = is_array($err->metadata) ? $err->metadata : (json_decode((string)$err->metadata, true) ?: []);
+            $title = trim((string)($meta['title'] ?? ''));
+            if ($title === '') {
+                if (preg_match('/Missing Title:\s*(.+?)(?:\s*\(\d{4}\))?(?:\s+S\d+E\d+)?\s*(?:-|—|\(|$)/i', (string)$err->message, $m)) {
+                    $title = trim($m[1]);
+                } else {
+                    $title = trim((string)preg_replace('/^(Missing Title|Missing Stream|Unplayable Stream):\s*/i', '', (string)$err->message));
+                }
+            }
+            if ($title === '') {
+                $orphanReportIds[] = $err->id;
+                continue;
+            }
+
+            $mediaType = in_array($meta['media_type'] ?? '', ['movie', 'tv'], true) ? $meta['media_type'] : 'movie';
+            $mediaId = !empty($meta['media_id']) ? trim((string)$meta['media_id']) : null;
+            $year = !empty($meta['year']) ? trim((string)$meta['year']) : null;
+            $season = isset($meta['season']) && $meta['season'] !== '' ? (int)$meta['season'] : null;
+            $episode = isset($meta['episode']) && $meta['episode'] !== '' ? (int)$meta['episode'] : null;
+            $posterUrl = !empty($meta['poster']) ? trim((string)$meta['poster']) : null;
+
+            $dedupeKey = $devId . '|' . strtolower($title) . '|' . $mediaType . '|' . ($season ?? '') . '|' . ($episode ?? '');
+            if (isset($seenDeviceTitle[$dedupeKey])) {
+                continue;
+            }
+            $seenDeviceTitle[$dedupeKey] = true;
+            $uniqueDevices[$devId] = true;
+
+            $epSuffix = ($mediaType === 'tv' && $season && $episode) ? " (S{$season}:E{$episode})" : '';
+            $message = "Good news! \"{$title}\"{$epSuffix} is now available to stream and download on MovieCat.";
+
+            $existing = TitleNotification::where('device_id', $devId)
+                ->where('title', $title)
+                ->where('media_type', $mediaType)
+                ->where('season', $season)
+                ->where('episode', $episode)
+                ->whereNull('seen_at')
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'media_id' => $mediaId ?: $existing->media_id,
+                    'year' => $year ?: $existing->year,
+                    'poster_url' => $posterUrl ?: $existing->poster_url,
+                    'message' => $message,
+                    'notified_by' => $adminName,
+                ]);
+            } else {
+                TitleNotification::create([
+                    'device_id' => $devId,
+                    'title' => $title,
+                    'media_type' => $mediaType,
+                    'media_id' => $mediaId,
+                    'year' => $year,
+                    'season' => $season,
+                    'episode' => $episode,
+                    'poster_url' => $posterUrl,
+                    'message' => $message,
+                    'notified_by' => $adminName,
+                ]);
+            }
+            $alertsQueued++;
+        }
+
+        if (!empty($orphanReportIds)) {
+            AppError::whereIn('id', $orphanReportIds)->update(['resolved' => true]);
+        }
+
+        $userCount = count($uniqueDevices);
+        if ($alertsQueued === 0) {
+            return back()->with('success', 'No device-linked reports found; cleaned up ' . count($orphanReportIds) . ' orphan report(s).');
+        }
+
+        return back()->with(
+            'success',
+            "Queued {$alertsQueued} personalized title alert(s) for {$userCount} unique " . ($userCount === 1 ? 'user' : 'users') . "! Each user will see the exact title they reported, and reports will auto-resolve once opened or dismissed."
+        );
+    }
+
     public function resolveMissingTitleGroup(Request $request): RedirectResponse
     {
         $ids = array_filter(array_map('intval', (array)$request->input('ids', [])));

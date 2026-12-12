@@ -24,6 +24,43 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 relative z-10">
+            @if(($stats['unresolvedTitles'] ?? 0) > 0)
+                <form
+                    method="POST"
+                    action="{{ route('admin.missing-titles.notifyAll') }}"
+                    onsubmit="return confirm('Queue personalized Title Found alerts for EVERY user with an open report? Each user will receive an alert linked to the exact title they reported.');"
+                >
+                    @csrf
+                    @if(!empty($filters['issue']))
+                        <input type="hidden" name="issue" value="{{ $filters['issue'] }}">
+                    @endif
+                    <button
+                        type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 text-xs font-extrabold transition-all flex items-center gap-1.5"
+                    >
+                        <span>🔔</span>
+                        <span>Notify All Users ({{ number_format($stats['unresolvedTitles'] ?? 0) }})</span>
+                    </button>
+                </form>
+
+                <form
+                    method="POST"
+                    action="{{ route('admin.missing-titles.resolveAll') }}"
+                    onsubmit="return confirm('Mark ALL open missing title reports as resolved?');"
+                >
+                    @csrf
+                    @if(!empty($filters['issue']))
+                        <input type="hidden" name="issue" value="{{ $filters['issue'] }}">
+                    @endif
+                    <button
+                        type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-extrabold transition-all flex items-center gap-1.5"
+                    >
+                        <span>✔</span>
+                        <span>Resolve All</span>
+                    </button>
+                </form>
+            @endif
             @if($groupedTitles->count() > 0)
                 <button
                     type="button"

@@ -180,6 +180,8 @@ Route::prefix('admin')->group(function () {
         Route::get('/missing-titles', [DashboardController::class, 'missingTitles'])->name('admin.missing-titles.index');
         Route::get('/missing-titles/export', [DashboardController::class, 'exportMissingTitles'])->name('admin.missing-titles.export');
         Route::post('/missing-titles/notify-found', [DashboardController::class, 'notifyFoundTitleGroup'])->name('admin.missing-titles.notifyFound');
+        Route::post('/missing-titles/notify-all', [DashboardController::class, 'notifyAllMissingTitles'])->name('admin.missing-titles.notifyAll');
+        Route::post('/missing-titles/resolve-all', [DashboardController::class, 'resolveAllMissingTitles'])->name('admin.missing-titles.resolveAll');
         Route::post('/missing-titles/resolve-group', [DashboardController::class, 'resolveMissingTitleGroup'])->name('admin.missing-titles.resolveGroup');
         Route::delete('/missing-titles/delete-group', [DashboardController::class, 'deleteMissingTitleGroup'])->name('admin.missing-titles.deleteGroup');
 
