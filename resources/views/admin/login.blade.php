@@ -68,7 +68,7 @@
                         <input type="checkbox" name="remember" value="1" checked class="accent-[#FF2E4C] rounded">
                         <span>Remember session</span>
                     </label>
-                    <span class="text-slate-500 font-mono text-[11px]">v1.0.0</span>
+                    <span class="text-slate-500 font-mono text-[11px]">v3.0.0</span>
                 </div>
 
                 <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#FF2E4C] to-[#FF4B64] hover:from-[#E02440] hover:to-[#FF2E4C] text-white font-bold text-sm shadow-lg shadow-[#FF2E4C]/30 transition-all hover:scale-[1.02] active:scale-[0.99] mt-2">

@@ -96,7 +96,7 @@ class ConfigController extends Controller
             "success" => true,
             "app" => [
                 "name" => "MovieCat",
-                "version" => (string)AppSetting::get("latest_app_version", "1.0.2"),
+                "version" => (string)AppSetting::get("latest_app_version", "3.0.0"),
                 "versionCode" => (int)AppSetting::get("latest_version_code", (int)AppSetting::get("min_version_code", 1)),
                 "minVersion" => (string)AppSetting::get("min_app_version", "1.0.0"),
                 "minVersionCode" => (int)AppSetting::get("min_version_code", 1),

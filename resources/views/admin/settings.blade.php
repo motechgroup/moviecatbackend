@@ -266,7 +266,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-1">Latest Version</label>
-                        <input type="text" name="latest_app_version" value="{{ $settings['latest_app_version'] ?? '1.0.2' }}" placeholder="1.0.2" class="field-input font-mono">
+                        <input type="text" name="latest_app_version" value="{{ $settings['latest_app_version'] ?? '3.0.0' }}" placeholder="3.0.0" class="field-input font-mono">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-slate-400 mb-1">Latest Version Code</label>

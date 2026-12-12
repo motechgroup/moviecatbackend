@@ -47,7 +47,7 @@
                                 <span class="text-lg font-extrabold tracking-tight text-white">MovieCat</span>
                                 <span class="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[#FF2E4C]/20 text-[#FF2E4C] border border-[#FF2E4C]/30">ADMIN</span>
                             </div>
-                            <span class="text-[10px] text-slate-400 font-mono">Control Center v1.0</span>
+                            <span class="text-[10px] text-slate-400 font-mono">Control Center v3.0.0</span>
                         </div>
                     </a>
 
