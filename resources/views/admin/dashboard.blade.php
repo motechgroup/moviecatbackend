@@ -202,7 +202,7 @@
                     Percentage of devices running the latest code (<span class="text-slate-200 font-mono">v{{ $otaRollout['target_version'] }}+</span>) across your fleet.
                 </p>
             </div>
-            <a href="{{ route('admin.settings') }}" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all self-start sm:self-auto">
+            <a href="{{ route('admin.settings.index') }}" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all self-start sm:self-auto">
                 Manage Force Update &rarr;
             </a>
         </div>
