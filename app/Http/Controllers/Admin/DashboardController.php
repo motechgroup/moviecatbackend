@@ -106,6 +106,100 @@ class DashboardController extends Controller
         } catch (Throwable) {}
     }
 
+    private function normalizeSemver(?string $version): string
+    {
+        $clean = preg_replace('/[^0-9.]/', '', trim((string)$version));
+        return $clean !== '' ? $clean : '0.0.0';
+    }
+
+    private function getOtaRolloutMetrics(): array
+    {
+        $targetVersion = $this->normalizeSemver((string)AppSetting::get('latest_app_version', '3.0.0'));
+        $forceUpdateEnabled = (bool)AppSetting::get('force_update', false);
+
+        try {
+            $versionRows = Device::select('app_version', DB::raw('count(*) as count'))
+                ->groupBy('app_version')
+                ->get();
+
+            $totalDevices = 0;
+            $updatedDevices = 0;
+            $grouped = [];
+
+            foreach ($versionRows as $row) {
+                $count = (int)$row->count;
+                $norm = $this->normalizeSemver($row->app_version);
+                $label = $norm === '0.0.0' ? 'Unknown' : $norm;
+                $totalDevices += $count;
+                $isLatest = $norm !== '0.0.0' && version_compare($norm, $targetVersion, '>=');
+                if ($isLatest) {
+                    $updatedDevices += $count;
+                }
+                if (!isset($grouped[$label])) {
+                    $grouped[$label] = [
+                        'version' => $label,
+                        'count' => 0,
+                        'is_latest' => $isLatest,
+                    ];
+                }
+                $grouped[$label]['count'] += $count;
+            }
+
+            usort($grouped, fn ($a, $b) => $b['count'] <=> $a['count']);
+            $versionBreakdown = array_slice(array_map(function ($item) use ($totalDevices) {
+                $item['pct'] = $totalDevices > 0 ? round(($item['count'] / $totalDevices) * 100, 1) : 0;
+                return $item;
+            }, $grouped), 0, 5);
+
+            // Active fleet (last 7 days) rollout percentage
+            $activeRows = Device::select('app_version', DB::raw('count(*) as count'))
+                ->where('last_active_at', '>=', now()->subDays(7))
+                ->groupBy('app_version')
+                ->get();
+
+            $activeTotal = 0;
+            $activeUpdated = 0;
+            foreach ($activeRows as $row) {
+                $count = (int)$row->count;
+                $norm = $this->normalizeSemver($row->app_version);
+                $activeTotal += $count;
+                if ($norm !== '0.0.0' && version_compare($norm, $targetVersion, '>=')) {
+                    $activeUpdated += $count;
+                }
+            }
+
+            $outdatedDevices = max(0, $totalDevices - $updatedDevices);
+            $rolloutPct = $totalDevices > 0 ? round(($updatedDevices / $totalDevices) * 100, 1) : 0;
+            $activeRolloutPct = $activeTotal > 0 ? round(($activeUpdated / $activeTotal) * 100, 1) : 0;
+
+            return [
+                'target_version' => $targetVersion,
+                'force_update_enabled' => $forceUpdateEnabled,
+                'total_devices' => $totalDevices,
+                'updated_devices' => $updatedDevices,
+                'outdated_devices' => $outdatedDevices,
+                'rollout_pct' => $rolloutPct,
+                'active_total' => $activeTotal,
+                'active_updated' => $activeUpdated,
+                'active_rollout_pct' => $activeRolloutPct,
+                'version_breakdown' => $versionBreakdown,
+            ];
+        } catch (Throwable) {
+            return [
+                'target_version' => $targetVersion,
+                'force_update_enabled' => $forceUpdateEnabled,
+                'total_devices' => 0,
+                'updated_devices' => 0,
+                'outdated_devices' => 0,
+                'rollout_pct' => 0,
+                'active_total' => 0,
+                'active_updated' => 0,
+                'active_rollout_pct' => 0,
+                'version_breakdown' => [],
+            ];
+        }
+    }
+
     // 1. Overview Dashboard with Modern Analytics & Telemetry
     public function index(): View
     {
@@ -515,6 +609,7 @@ class DashboardController extends Controller
 
         $adsEnabled = (bool)AppSetting::get('ads_enabled', true);
         $downloadsEnabled = (bool)AppSetting::get('feature_downloads_enabled', true);
+        $otaRollout = $this->getOtaRolloutMetrics();
 
         return view('admin.dashboard', compact(
             'stats',
@@ -540,7 +635,8 @@ class DashboardController extends Controller
             'missingTitleReports',
             'missingTitlesCount',
             'businessMetrics',
-            'preferredGenres'
+            'preferredGenres',
+            'otaRollout'
         ));
     }
 
@@ -2158,7 +2254,9 @@ class DashboardController extends Controller
             'flutterwave_live' => (bool)AppSetting::get('flutterwave_live', true),
         ];
 
-        return view('admin.settings', compact('settings'));
+        $otaRollout = $this->getOtaRolloutMetrics();
+
+        return view('admin.settings', compact('settings', 'otaRollout'));
     }
 
     public function updateSettings(Request $request): RedirectResponse

@@ -260,8 +260,24 @@
             <div class="settings-card space-y-4">
                 <div>
                     <h2 class="text-base font-extrabold text-white">Version Control & Maintenance</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">Manage Play Store force updates and system maintenance mode.</p>
+                    <p class="text-xs text-slate-400 mt-0.5">Manage in-app OTA force updates and system maintenance mode.</p>
                 </div>
+
+                @if(isset($otaRollout))
+                <div class="p-3.5 rounded-2xl bg-emerald-500/[0.06] border border-emerald-500/20 space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="font-bold text-emerald-300">OTA Rollout (v{{ $otaRollout['target_version'] }}+)</span>
+                        <span class="font-mono font-black text-emerald-400">{{ $otaRollout['rollout_pct'] }}% ({{ $otaRollout['updated_devices'] }}/{{ $otaRollout['total_devices'] }})</span>
+                    </div>
+                    <div class="w-full bg-white/10 rounded-full h-1.5 overflow-hidden">
+                        <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full" style="width: {{ min(100, max(0, $otaRollout['rollout_pct'])) }}%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                        <span>Active 7d: {{ $otaRollout['active_rollout_pct'] }}% ({{ $otaRollout['active_updated'] }}/{{ $otaRollout['active_total'] }})</span>
+                        <span>{{ $otaRollout['outdated_devices'] }} devices pending update</span>
+                    </div>
+                </div>
+                @endif
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -289,8 +305,8 @@
 
                 <label class="toggle-row">
                     <div>
-                        <span class="text-xs font-bold text-white block">Force Update Requirement</span>
-                        <span class="text-[11px] text-slate-400">Redirects outdated app builds to Google Play Store</span>
+                        <span class="text-xs font-bold text-white block">Force In-App OTA Update</span>
+                        <span class="text-[11px] text-slate-400">Prompts devices below Latest Version to pull & reload the latest OTA update in-app (no Play Store needed)</span>
                     </div>
                     <input type="checkbox" name="force_update" value="1" {{ ($settings['force_update'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-teal-500 rounded">
                 </label>

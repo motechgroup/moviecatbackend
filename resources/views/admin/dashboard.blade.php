@@ -183,6 +183,81 @@
 
     </div>
 
+    <!-- OTA UPDATE ROLLOUT PROGRESS -->
+    @if(isset($otaRollout))
+    <div class="p-5 sm:p-6 rounded-3xl glass-panel border border-emerald-500/20 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-sm sm:text-base font-extrabold text-white flex items-center gap-2 flex-wrap">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>OTA Update Rollout Progress</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        Target v{{ $otaRollout['target_version'] }}
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $otaRollout['force_update_enabled'] ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30' : 'bg-white/5 text-slate-400 border border-white/10' }}">
+                        {{ $otaRollout['force_update_enabled'] ? 'Force OTA: ON' : 'Force OTA: OFF' }}
+                    </span>
+                </h2>
+                <p class="text-xs text-slate-400 mt-0.5">
+                    Percentage of devices running the latest code (<span class="text-slate-200 font-mono">v{{ $otaRollout['target_version'] }}+</span>) across your fleet.
+                </p>
+            </div>
+            <a href="{{ route('admin.settings') }}" class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold transition-all self-start sm:self-auto">
+                Manage Force Update &rarr;
+            </a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            <!-- All Fleet % -->
+            <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">All Devices Rolled Out</span>
+                    <span class="text-2xl font-black text-emerald-400 font-mono">{{ $otaRollout['rollout_pct'] }}%</span>
+                </div>
+                <div class="w-full bg-white/5 rounded-full h-2 mt-2.5 overflow-hidden">
+                    <div class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full rounded-full transition-all" style="width: {{ min(100, max(0, $otaRollout['rollout_pct'])) }}%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2 font-mono">
+                    <span class="text-emerald-300">{{ number_format($otaRollout['updated_devices']) }} updated</span>
+                    <span class="text-amber-300">{{ number_format($otaRollout['outdated_devices']) }} outdated</span>
+                </div>
+            </div>
+
+            <!-- Active 7d Fleet % -->
+            <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">
+                <div class="flex items-baseline justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active (7d) Rolled Out</span>
+                    <span class="text-2xl font-black text-sky-400 font-mono">{{ $otaRollout['active_rollout_pct'] }}%</span>
+                </div>
+                <div class="w-full bg-white/5 rounded-full h-2 mt-2.5 overflow-hidden">
+                    <div class="bg-gradient-to-r from-sky-500 to-cyan-400 h-full rounded-full transition-all" style="width: {{ min(100, max(0, $otaRollout['active_rollout_pct'])) }}%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2 font-mono">
+                    <span class="text-sky-300">{{ number_format($otaRollout['active_updated']) }} / {{ number_format($otaRollout['active_total']) }} active</span>
+                    <span>Last 7 days</span>
+                </div>
+            </div>
+
+            <!-- Version Distribution Pills -->
+            <div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Fleet Version Breakdown</div>
+                @if(!empty($otaRollout['version_breakdown']))
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach($otaRollout['version_breakdown'] as $vb)
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border {{ $vb['is_latest'] ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-white/5 text-slate-300 border-white/10' }}">
+                                <span class="font-bold">{{ $vb['version'] === 'Unknown' ? 'Unknown' : 'v' . $vb['version'] }}</span>
+                                <span class="opacity-75">{{ $vb['count'] }} ({{ $vb['pct'] }}%)</span>
+                            </span>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="text-xs text-slate-500">No devices reported yet.</div>
+                @endif
+            </div>
+        </div>
+    </div>
+    @endif
+
     <!-- MISSING & UNPLAYABLE TITLE REPORTS SPOTLIGHT -->
     <div class="p-5 sm:p-6 rounded-3xl glass-panel border border-amber-500/20 shadow-xl space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
