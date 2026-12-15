@@ -10,6 +10,7 @@ class Subscription extends Model
 {
     protected $fillable = [
         "device_id",
+        "app_id",
         "username",
         "package_id",
         "gateway",

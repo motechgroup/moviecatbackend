@@ -654,7 +654,7 @@
         </div>
 
         <!-- 4. DRAMACAT STANDALONE SHORTS APP (X-App-Id: dramacat) -->
-        <div class="settings-card space-y-4">
+        <div id="dramacat-settings" class="settings-card space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
                 <div>
                     <h2 class="text-base sm:text-lg font-extrabold text-white">DramaCat Standalone Shorts App</h2>

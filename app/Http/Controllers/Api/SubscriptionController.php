@@ -170,7 +170,11 @@ class SubscriptionController extends Controller
             $periodDays = 30;
             $packageId = "vault_vip_month";
         }
-        $reference = "MC_" . strtoupper(Str::random(6)) . "_" . (int)(microtime(true) * 1000);
+        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: ($request->input("app_id") ?? "moviecat"))));
+        $subAppAttr = \Illuminate\Support\Facades\Schema::hasColumn("subscriptions", "app_id")
+            ? ["app_id" => $appId]
+            : [];
+        $reference = ($appId === "dramacat" ? "DC_" : "MC_") . strtoupper(Str::random(6)) . "_" . (int)(microtime(true) * 1000);
 
         // 1. M-Pesa Direct STK Push (Instant non-blocking response + immediate background dispatch)
         if ($gateway === "mpesa") {
@@ -179,7 +183,7 @@ class SubscriptionController extends Controller
             }
             $phone = $this->normalizePhone($rawPhone);
 
-            $subscription = Subscription::create([
+            $subscription = Subscription::create(array_merge($subAppAttr, [
                 "device_id" => $deviceId,
                 "username" => $username,
                 "package_id" => $packageId,
@@ -190,7 +194,7 @@ class SubscriptionController extends Controller
                 "reference" => $reference,
                 "phone" => $phone,
                 "status" => "pending",
-            ]);
+            ]));
 
             $subId = $subscription->id;
             $intPrice = (int)$price;
@@ -229,7 +233,7 @@ class SubscriptionController extends Controller
             }
             $phone = $this->normalizePhone($rawPhone);
 
-            $subscription = Subscription::create([
+            $subscription = Subscription::create(array_merge($subAppAttr, [
                 "device_id" => $deviceId,
                 "username" => $username,
                 "package_id" => $packageId,
@@ -240,7 +244,7 @@ class SubscriptionController extends Controller
                 "reference" => $reference,
                 "phone" => $phone,
                 "status" => "pending",
-            ]);
+            ]));
 
             $subId = $subscription->id;
             $intPrice = (int)$price;
@@ -280,7 +284,7 @@ class SubscriptionController extends Controller
 
         // 3. Flutterwave v4 (East Africa: Kenya, Uganda, Tanzania, Rwanda & Cards)
         if ($gateway === "flutterwave") {
-            $subscription = Subscription::create([
+            $subscription = Subscription::create(array_merge($subAppAttr, [
                 "device_id" => $deviceId,
                 "username" => $username,
                 "package_id" => $packageId,
@@ -291,7 +295,7 @@ class SubscriptionController extends Controller
                 "reference" => $reference,
                 "phone" => $rawPhone ?: null,
                 "status" => "pending",
-            ]);
+            ]));
 
             try {
                 $link = $this->generateFlutterwaveLink($subscription, $price, $currency, $username, $rawPhone);

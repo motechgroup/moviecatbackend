@@ -129,7 +129,7 @@ class DeviceController extends Controller
 
             if ($device) {
                 $finalUsername = !empty($username) ? $username : ($device->username ?: $brandPrefix . strtoupper(substr(md5($deviceId), 0, 4)));
-                $device->update([
+                $updateAttrs = [
                     'username' => $finalUsername,
                     'platform' => $validated['platform'] ?? $device->platform,
                     'device_name' => $validated['device_name'] ?? $device->device_name,
@@ -143,11 +143,15 @@ class DeviceController extends Controller
                     'longitude' => $longitude ?? $device->longitude,
                     'last_active_at' => now(),
                     'sessions_count' => $device->sessions_count + 1,
-                ]);
+                ];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('devices', 'app_id')) {
+                    $updateAttrs['app_id'] = $appId;
+                }
+                $device->update($updateAttrs);
                 $deviceUsername = $finalUsername;
             } else {
                 $finalUsername = !empty($username) ? $username : $brandPrefix . strtoupper(substr(md5($deviceId), 0, 4));
-                $device = Device::create([
+                $createAttrs = [
                     'device_id' => $deviceId,
                     'username' => $finalUsername,
                     'platform' => $validated['platform'] ?? 'android',
@@ -162,7 +166,11 @@ class DeviceController extends Controller
                     'longitude' => $longitude,
                     'last_active_at' => now(),
                     'sessions_count' => 1,
-                ]);
+                ];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('devices', 'app_id')) {
+                    $createAttrs['app_id'] = $appId;
+                }
+                $device = Device::create($createAttrs);
                 $deviceUsername = $finalUsername;
             }
             $registered = true;

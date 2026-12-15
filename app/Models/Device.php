@@ -10,6 +10,7 @@ class Device extends Model
 {
     protected $fillable = [
         'device_id',
+        'app_id',
         'username',
         'platform',
         'device_name',
