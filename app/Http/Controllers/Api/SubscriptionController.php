@@ -210,9 +210,16 @@ class SubscriptionController extends Controller
                         "checkout_request_id" => $stkResult["CheckoutRequestID"] ?? null,
                     ]);
                 } catch (Throwable $e) {
+                    $rawErr = $e->getMessage();
+                    $isNetwork = str_contains(strtolower($rawErr), 'curl') || str_contains(strtolower($rawErr), 'timed out') || str_contains(strtolower($rawErr), 'connect');
                     $sub->update([
                         "status" => "failed",
-                        "metadata" => ["error" => "M-Pesa STK push error: " . $e->getMessage()],
+                        "metadata" => [
+                            "error" => $isNetwork
+                                ? "M-Pesa service is temporarily slow or unreachable. Please try PayHero or try again in a moment."
+                                : "M-Pesa STK push error: " . $rawErr,
+                            "raw_error" => $rawErr,
+                        ],
                     ]);
                 }
             });
@@ -893,8 +900,8 @@ class SubscriptionController extends Controller
         $response = Http::withToken($token)
             ->withOptions($this->fastCurlOptions())
             ->acceptJson()
-            ->timeout(10)
-            ->connectTimeout(3)
+            ->timeout(20)
+            ->connectTimeout(8)
             ->post("{$baseUrl}/mpesa/stkpush/v1/processrequest", $stkPayload);
 
         // Retry once with a fresh OAuth token if cached token was rejected (401/403)
