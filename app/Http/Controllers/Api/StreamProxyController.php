@@ -60,12 +60,18 @@ class StreamProxyController extends Controller
 
         $rangeHeader = $request->header('Range');
         $isHead = strtoupper($request->method()) === 'HEAD';
+        $isDownload = $request->boolean('download', false);
+        $rawFilename = trim((string)$request->query('filename', ''));
 
         // Probe headers first (or perform HEAD) so we can send exact 200/206 + Content-Range/Length headers
         $probeHeaders = [
-            'User-Agent: Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+            'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'Accept: */*',
         ];
+        if (str_contains($targetUrl, 'hakunaymatata.com') || str_contains($targetUrl, 'aoneroom.com')) {
+            $probeHeaders[] = 'Referer: https://123moviesfree.club/';
+            $probeHeaders[] = 'Origin: https://123moviesfree.club';
+        }
         if ($rangeHeader) {
             $probeHeaders[] = 'Range: ' . $rangeHeader;
         }
@@ -117,7 +123,14 @@ class StreamProxyController extends Controller
         if (!empty($upstreamHeaders['content-range'])) {
             $responseHeaders['Content-Range'] = $upstreamHeaders['content-range'];
         }
-        if (!empty($upstreamHeaders['content-disposition'])) {
+        if ($isDownload || $rawFilename !== '') {
+            $safeName = preg_replace('/["\\\\\r\n]/', '', $rawFilename ?: 'MovieCat-Download.mp4');
+            $safeName = preg_replace('/moviebox/i', 'MovieCat', $safeName);
+            if (!preg_match('/\.(mp4|mkv)$/i', $safeName)) {
+                $safeName .= '.mp4';
+            }
+            $responseHeaders['Content-Disposition'] = 'attachment; filename="' . $safeName . '"; filename*=UTF-8\'\'' . rawurlencode($safeName);
+        } elseif (!empty($upstreamHeaders['content-disposition'])) {
             $responseHeaders['Content-Disposition'] = $upstreamHeaders['content-disposition'];
         }
 
