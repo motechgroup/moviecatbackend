@@ -15,10 +15,51 @@ class RevenueController extends Controller
     public function index(Request $request): View
     {
         $currency = (string)AppSetting::get("vault_subscription_currency", "KES");
+        $channel = strtolower((string)$request->input("channel", "all"));
+        if (!in_array($channel, ["all", "moviecat", "dramacat"], true)) {
+            $channel = "all";
+        }
 
-        // High-level Revenue & Subscriber KPI Metrics (counts ALL received payments, even if later expired or revoked)
-        $totalRevenue = (float)Subscription::paid()->sum("amount");
-        $thisMonthRevenue = (float)Subscription::paid()
+        $hasSubAppId = \Illuminate\Support\Facades\Schema::hasTable("subscriptions") && \Illuminate\Support\Facades\Schema::hasColumn("subscriptions", "app_id");
+        $hasDevAppId = \Illuminate\Support\Facades\Schema::hasTable("devices") && \Illuminate\Support\Facades\Schema::hasColumn("devices", "app_id");
+
+        $applySubChannel = function ($q) use ($channel, $hasSubAppId) {
+            if ($channel === "dramacat") {
+                $q->where(function ($sq) use ($hasSubAppId) {
+                    if ($hasSubAppId) {
+                        $sq->where("app_id", "dramacat");
+                    }
+                    $sq->orWhere("reference", "like", "DC_%")
+                       ->orWhere("username", "like", "DramaCat%");
+                });
+            } elseif ($channel === "moviecat") {
+                $q->where(function ($sq) use ($hasSubAppId) {
+                    if ($hasSubAppId) {
+                        $sq->where(function ($inner) {
+                            $inner->whereNull("app_id")->orWhere("app_id", "!=", "dramacat");
+                        });
+                    }
+                    $sq->where("reference", "not like", "DC_%");
+                });
+            }
+            return $q;
+        };
+
+        $subScope = fn () => $applySubChannel(Subscription::query());
+
+        // Channel counts for switcher pills
+        $channelCounts = [
+            "all" => Subscription::count(),
+            "dramacat" => Subscription::where(function ($sq) use ($hasSubAppId) {
+                if ($hasSubAppId) $sq->where("app_id", "dramacat");
+                $sq->orWhere("reference", "like", "DC_%")->orWhere("username", "like", "DramaCat%");
+            })->count(),
+        ];
+        $channelCounts["moviecat"] = max(0, $channelCounts["all"] - $channelCounts["dramacat"]);
+
+        // High-level Revenue & Subscriber KPI Metrics (scoped to selected channel)
+        $totalRevenue = (float)$subScope()->paid()->sum("amount");
+        $thisMonthRevenue = (float)$subScope()->paid()
             ->where(function ($q) {
                 $q->where("starts_at", ">=", now()->startOfMonth())
                   ->orWhere(function ($sq) {
@@ -26,7 +67,7 @@ class RevenueController extends Controller
                   });
             })
             ->sum("amount");
-        $thisWeekRevenue = (float)Subscription::paid()
+        $thisWeekRevenue = (float)$subScope()->paid()
             ->where(function ($q) {
                 $q->where("starts_at", ">=", now()->subDays(7))
                   ->orWhere(function ($sq) {
@@ -34,7 +75,7 @@ class RevenueController extends Controller
                   });
             })
             ->sum("amount");
-        $todayRevenue = (float)Subscription::paid()
+        $todayRevenue = (float)$subScope()->paid()
             ->where(function ($q) {
                 $q->where("starts_at", ">=", now()->startOfDay())
                   ->orWhere(function ($sq) {
@@ -43,17 +84,19 @@ class RevenueController extends Controller
             })
             ->sum("amount");
 
-        $activeSubscribers = Subscription::active()->count();
-        $totalSubscriptions = Subscription::count();
-        $successfulCount = Subscription::paid()->count();
-        $pendingCount = Subscription::where("status", "pending")->count();
-        $failedCount = Subscription::where("status", "failed")->count();
-        $revokedCount = Subscription::where("status", "revoked")->count();
-        $expiredCount = Subscription::where("status", "expired")->orWhere(function ($q) {
-            $q->where("status", "active")->where("expires_at", "<=", now());
+        $activeSubscribers = $subScope()->active()->count();
+        $totalSubscriptions = $subScope()->count();
+        $successfulCount = $subScope()->paid()->count();
+        $pendingCount = $subScope()->where("status", "pending")->count();
+        $failedCount = $subScope()->where("status", "failed")->count();
+        $revokedCount = $subScope()->where("status", "revoked")->count();
+        $expiredCount = $subScope()->where(function ($q) {
+            $q->where("status", "expired")->orWhere(function ($sq) {
+                $sq->where("status", "active")->where("expires_at", "<=", now());
+            });
         })->count();
 
-        $expiringSoonCount = Subscription::active()
+        $expiringSoonCount = $subScope()->active()
             ->where("expires_at", "<=", now()->addDays(2))
             ->count();
 
@@ -64,23 +107,34 @@ class RevenueController extends Controller
         $arpu = $successfulCount > 0 ? round($totalRevenue / $successfulCount, 1) : 0;
 
         // Fleet Conversion Rate
-        $totalDevices = Device::count();
-        $uniquePaidDevices = Subscription::paid()->distinct("device_id")->count("device_id");
+        $devScope = Device::query();
+        if ($channel === "dramacat") {
+            $devScope->where(function ($dq) use ($hasDevAppId) {
+                if ($hasDevAppId) $dq->where("app_id", "dramacat");
+                $dq->orWhere("username", "like", "DramaCat%");
+            });
+        } elseif ($channel === "moviecat" && $hasDevAppId) {
+            $devScope->where(function ($dq) {
+                $dq->whereNull("app_id")->orWhere("app_id", "!=", "dramacat");
+            });
+        }
+        $totalDevices = $devScope->count();
+        $uniquePaidDevices = $subScope()->paid()->distinct("device_id")->count("device_id");
         $conversionRate = $totalDevices > 0 ? round(($uniquePaidDevices / $totalDevices) * 100, 1) : 0;
 
         // Gateway Revenue Breakdown (all received revenue)
-        $mpesaTotal = Subscription::where("gateway", "mpesa")->count();
-        $mpesaRevenue = (float)Subscription::paid()->where("gateway", "mpesa")->sum("amount");
-        $payheroTotal = Subscription::where("gateway", "payhero")->count();
-        $payheroRevenue = (float)Subscription::paid()->where("gateway", "payhero")->sum("amount");
-        $flutterwaveTotal = Subscription::where("gateway", "flutterwave")->count();
-        $flutterwaveRevenue = (float)Subscription::paid()->where("gateway", "flutterwave")->sum("amount");
+        $mpesaTotal = $subScope()->where("gateway", "mpesa")->count();
+        $mpesaRevenue = (float)$subScope()->paid()->where("gateway", "mpesa")->sum("amount");
+        $payheroTotal = $subScope()->where("gateway", "payhero")->count();
+        $payheroRevenue = (float)$subScope()->paid()->where("gateway", "payhero")->sum("amount");
+        $flutterwaveTotal = $subScope()->where("gateway", "flutterwave")->count();
+        $flutterwaveRevenue = (float)$subScope()->paid()->where("gateway", "flutterwave")->sum("amount");
 
         // Plan Duration Breakdown (Week vs Month across all paid passes)
-        $weekCount = Subscription::paid()->where("package_id", "like", "%week%")->count();
-        $weekRevenue = (float)Subscription::paid()->where("package_id", "like", "%week%")->sum("amount");
-        $monthCount = Subscription::paid()->where("package_id", "like", "%month%")->count();
-        $monthRevenue = (float)Subscription::paid()->where("package_id", "like", "%month%")->sum("amount");
+        $weekCount = $subScope()->paid()->where("package_id", "like", "%week%")->count();
+        $weekRevenue = (float)$subScope()->paid()->where("package_id", "like", "%week%")->sum("amount");
+        $monthCount = $subScope()->paid()->where("package_id", "like", "%month%")->count();
+        $monthRevenue = (float)$subScope()->paid()->where("package_id", "like", "%month%")->sum("amount");
         $totalPaidPlans = $weekCount + $monthCount;
         $weekShare = $totalPaidPlans > 0 ? round(($weekCount / $totalPaidPlans) * 100, 1) : 0;
         $monthShare = $totalPaidPlans > 0 ? round(($monthCount / $totalPaidPlans) * 100, 1) : 0;
@@ -114,7 +168,7 @@ class RevenueController extends Controller
         ];
 
         // Filter and Search Query
-        $query = Subscription::query()->with("device");
+        $query = $applySubChannel(Subscription::query()->with("device"));
 
         $statusFilter = $request->input("status", "all");
         if ($statusFilter === "active") {
@@ -190,6 +244,7 @@ class RevenueController extends Controller
         $subscriptions = $query->paginate(20)->withQueryString();
 
         $filters = [
+            "channel" => $channel,
             "status" => $statusFilter,
             "gateway" => $gatewayFilter,
             "plan" => $planFilter,
@@ -198,7 +253,7 @@ class RevenueController extends Controller
             "q" => $search,
         ];
 
-        return view("admin.revenue", compact("metrics", "subscriptions", "filters"));
+        return view("admin.revenue", compact("metrics", "subscriptions", "filters", "channelCounts"));
     }
 
     /**

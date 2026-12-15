@@ -649,21 +649,57 @@ class DashboardController extends Controller
         $weekActiveThreshold = now()->subDays(7);
         $monthActiveThreshold = now()->subDays(30);
 
+        $channel = strtolower((string)$request->query('channel', 'all'));
+        if (!in_array($channel, ['all', 'moviecat', 'dramacat'], true)) {
+            $channel = 'all';
+        }
+        $hasDevAppId = Schema::hasTable('devices') && Schema::hasColumn('devices', 'app_id');
+
+        $applyDevChannel = function ($q) use ($channel, $hasDevAppId) {
+            if ($channel === 'dramacat') {
+                $q->where(function ($sq) use ($hasDevAppId) {
+                    if ($hasDevAppId) $sq->where('app_id', 'dramacat');
+                    $sq->orWhere('username', 'like', 'DramaCat%');
+                });
+            } elseif ($channel === 'moviecat') {
+                $q->where(function ($sq) use ($hasDevAppId) {
+                    if ($hasDevAppId) {
+                        $sq->where(function ($inner) {
+                            $inner->whereNull('app_id')->orWhere('app_id', '!=', 'dramacat');
+                        });
+                    }
+                    $sq->where('username', 'not like', 'DramaCat%');
+                });
+            }
+            return $q;
+        };
+
+        $devScope = fn () => $applyDevChannel(Device::query());
+
+        $channelCounts = [
+            'all' => Device::count(),
+            'dramacat' => Device::where(function ($sq) use ($hasDevAppId) {
+                if ($hasDevAppId) $sq->where('app_id', 'dramacat');
+                $sq->orWhere('username', 'like', 'DramaCat%');
+            })->count(),
+        ];
+        $channelCounts['moviecat'] = max(0, $channelCounts['all'] - $channelCounts['dramacat']);
+
         try {
-            $totalFleet = Device::count();
-            $activeNow = Device::where('last_active_at', '>=', $activeThreshold)->count();
-            $dau = Device::where('last_active_at', '>=', $recentActiveThreshold)->count();
-            $wau = Device::where('last_active_at', '>=', $weekActiveThreshold)->count();
-            $mau = Device::where('last_active_at', '>=', $monthActiveThreshold)->count();
+            $totalFleet = $devScope()->count();
+            $activeNow = $devScope()->where('last_active_at', '>=', $activeThreshold)->count();
+            $dau = $devScope()->where('last_active_at', '>=', $recentActiveThreshold)->count();
+            $wau = $devScope()->where('last_active_at', '>=', $weekActiveThreshold)->count();
+            $mau = $devScope()->where('last_active_at', '>=', $monthActiveThreshold)->count();
 
             // Retention & Returning Metrics
-            $returningCount = Device::where('sessions_count', '>', 1)->count();
-            $newCount = Device::where('sessions_count', '<=', 1)->count();
-            $powerCount = Device::where(function ($q) {
+            $returningCount = $devScope()->where('sessions_count', '>', 1)->count();
+            $newCount = $devScope()->where('sessions_count', '<=', 1)->count();
+            $powerCount = $devScope()->where(function ($q) {
                 $q->where('sessions_count', '>=', 5)
                   ->orWhere('total_watch_seconds', '>=', 7200);
             })->count();
-            $dormantCount = Device::where('last_active_at', '<', now()->subDays(14))->count();
+            $dormantCount = $devScope()->where('last_active_at', '<', now()->subDays(14))->count();
 
             $returningRate = $totalFleet > 0 ? round(($returningCount / $totalFleet) * 100, 1) : 0;
             $newRate = $totalFleet > 0 ? round(($newCount / $totalFleet) * 100, 1) : 0;
@@ -674,20 +710,20 @@ class DashboardController extends Controller
             $stickiness = $mau > 0 ? round(($dau / $mau) * 100, 1) : 0;
 
             // Engagement Averages
-            $avgSessions = $totalFleet > 0 ? round((float)(Device::avg('sessions_count') ?? 0), 1) : 0;
-            $avgWatchSec = $totalFleet > 0 ? (int)(Device::avg('total_watch_seconds') ?? 0) : 0;
+            $avgSessions = $totalFleet > 0 ? round((float)($devScope()->avg('sessions_count') ?? 0), 1) : 0;
+            $avgWatchSec = $totalFleet > 0 ? (int)($devScope()->avg('total_watch_seconds') ?? 0) : 0;
             $avgWatchFormatted = $this->formatSeconds($avgWatchSec);
 
             // Platform Retention
-            $androidTotal = Device::where('platform', 'android')->count();
-            $androidReturning = Device::where('platform', 'android')->where('sessions_count', '>', 1)->count();
+            $androidTotal = $devScope()->where('platform', 'android')->count();
+            $androidReturning = $devScope()->where('platform', 'android')->where('sessions_count', '>', 1)->count();
             $androidRetentionRate = $androidTotal > 0 ? round(($androidReturning / $androidTotal) * 100, 1) : 0;
 
-            $iosTotal = Device::where('platform', 'ios')->count();
-            $iosReturning = Device::where('platform', 'ios')->where('sessions_count', '>', 1)->count();
+            $iosTotal = $devScope()->where('platform', 'ios')->count();
+            $iosReturning = $devScope()->where('platform', 'ios')->where('sessions_count', '>', 1)->count();
             $iosRetentionRate = $iosTotal > 0 ? round(($iosReturning / $iosTotal) * 100, 1) : 0;
 
-            $countriesCount = Schema::hasColumn('devices', 'country_code') ? Device::distinct()->count('country_code') : 0;
+            $countriesCount = Schema::hasColumn('devices', 'country_code') ? $devScope()->distinct()->count('country_code') : 0;
 
             $stats = [
                 'total' => $totalFleet,
@@ -718,7 +754,7 @@ class DashboardController extends Controller
                 ],
             ];
 
-            $query = Device::withCount(['watchProgress', 'bookmarks']);
+            $query = $applyDevChannel(Device::withCount(['watchProgress', 'bookmarks']));
 
             if ($search = $request->query('search')) {
                 $query->where(function ($q) use ($search) {
@@ -803,7 +839,7 @@ class DashboardController extends Controller
             $availableCountries = collect();
         }
 
-        return view('admin.devices', compact('devices', 'stats', 'availableCountries'));
+        return view('admin.devices', compact('devices', 'stats', 'availableCountries', 'channel', 'channelCounts'));
     }
 
     // 3. Device Details Page

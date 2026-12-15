@@ -187,6 +187,7 @@ Route::prefix('admin')->group(function () {
 
         // Revenue & Subscriptions Management
         Route::get('/dramacat', [\App\Http\Controllers\Admin\DramaCatController::class, 'index'])->name('admin.dramacat.index');
+        Route::post('/dramacat/settings', [\App\Http\Controllers\Admin\DramaCatController::class, 'updateSettings'])->name('admin.dramacat.settings.update');
         Route::get('/revenue', [\App\Http\Controllers\Admin\RevenueController::class, 'index'])->name('admin.revenue.index');
         Route::get('/searches', [DashboardController::class, 'searches'])->name('admin.searches.index');
         Route::post('/revenue/{id}/activate', [\App\Http\Controllers\Admin\RevenueController::class, 'activate'])->name('admin.revenue.activate');

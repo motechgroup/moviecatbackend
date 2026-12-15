@@ -44,6 +44,25 @@
         </div>
     @endif
 
+    <!-- CHANNEL SWITCHER: ALL / MOVIECAT / DRAMACAT -->
+    @if(isset($channelCounts))
+    <div class="flex flex-wrap items-center gap-2">
+        @php $curChan = $filters['channel'] ?? 'all'; @endphp
+        <a href="{{ route('admin.revenue.index', array_merge(request()->except('channel', 'page'), ['channel' => 'all'])) }}"
+           class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all {{ $curChan === 'all' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+            All Channels <span class="font-mono opacity-75 ml-1">({{ $channelCounts['all'] }})</span>
+        </a>
+        <a href="{{ route('admin.revenue.index', array_merge(request()->except('channel', 'page'), ['channel' => 'moviecat'])) }}"
+           class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all {{ $curChan === 'moviecat' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+            🎬 MovieCat <span class="font-mono opacity-75 ml-1">({{ $channelCounts['moviecat'] }})</span>
+        </a>
+        <a href="{{ route('admin.revenue.index', array_merge(request()->except('channel', 'page'), ['channel' => 'dramacat'])) }}"
+           class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all {{ $curChan === 'dramacat' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+            🔥 DramaCat <span class="font-mono opacity-75 ml-1">({{ $channelCounts['dramacat'] }})</span>
+        </a>
+    </div>
+    @endif
+
     <!-- KEY REVENUE & SUBSCRIBER KPI CARDS -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
 
@@ -385,9 +404,13 @@
                         <tr class="hover:bg-white/[0.02] transition-colors">
                             <!-- Subscriber / Account -->
                             <td class="py-3 px-3">
-                                <div class="font-bold text-white flex items-center gap-1.5">
+                                <div class="font-bold text-white flex items-center gap-1.5 flex-wrap">
                                     <span class="w-2 h-2 rounded-full {{ $isActive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-600' }}"></span>
                                     <span>{{ $sub->username }}</span>
+                                    @php $isDcSub = ($sub->app_id ?? '') === 'dramacat' || str_starts_with((string)$sub->reference, 'DC_'); @endphp
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase {{ $isDcSub ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30' }}">
+                                        {{ $isDcSub ? 'DramaCat' : 'MovieCat' }}
+                                    </span>
                                 </div>
                                 @if($sub->phone)
                                     <div class="text-[11px] text-slate-400 font-mono mt-0.5">{{ $sub->phone }}</div>

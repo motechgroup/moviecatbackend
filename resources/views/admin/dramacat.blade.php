@@ -25,19 +25,23 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 relative z-10">
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
-                <span class="w-2 h-2 rounded-full {{ $vaultSubEnabled ? 'bg-amber-400' : 'bg-slate-500' }}"></span>
-                <span>VIP Billing: <strong>{{ $vaultSubEnabled ? 'Active' : 'Free' }}</strong></span>
-            </div>
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs text-slate-300">
-                <span class="w-2 h-2 rounded-full {{ $admobConfigured ? 'bg-emerald-400' : 'bg-amber-400' }}"></span>
-                <span>AdMob IDs: <strong>{{ $admobConfigured ? 'Dedicated' : 'Shared' }}</strong></span>
-            </div>
-            <a href="{{ route('admin.settings.index') }}#dramacat-settings" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 transition-all">
-                DramaCat Settings &rarr;
+            <a href="{{ route('admin.devices.index', ['channel' => 'dramacat']) }}" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition-all">
+                DramaCat Fleet &rarr;
+            </a>
+            <a href="{{ route('admin.revenue.index', ['channel' => 'dramacat']) }}" class="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-amber-500/30 text-xs font-bold text-amber-300 transition-all">
+                DramaCat Revenue &rarr;
+            </a>
+            <a href="#dramacat-config-panel" class="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 transition-all">
+                Configure DramaCat &darr;
             </a>
         </div>
     </div>
+
+    @if(session('success'))
+        <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+            {{ session('success') }}
+        </div>
+    @endif
 
     <!-- PRIMARY 4-CARD KPI GRID -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -246,6 +250,126 @@
             @endif
         </div>
     </div>
+
+    <!-- DEDICATED DRAMACAT CONFIGURATION CENTER (Packages, Gateways, Downloads, Ads, OTA) -->
+    @if(isset($dcConfig))
+    <form id="dramacat-config-panel" action="{{ route('admin.dramacat.settings.update') }}" method="POST" class="p-6 sm:p-7 rounded-3xl glass-panel border border-rose-500/25 shadow-2xl space-y-6">
+        @csrf
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/10">
+            <div>
+                <h2 class="text-base sm:text-lg font-black text-white">DramaCat Configuration Center</h2>
+                <p class="text-xs text-slate-400 mt-0.5">Configure DramaCat's own packages, pricing, payment gateways, offline Vault/downloads, AdMob IDs, and OTA force updates independently of MovieCat.</p>
+            </div>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 transition-all shrink-0">
+                Save DramaCat Config
+            </button>
+        </div>
+
+        <!-- Row 1: Access Mode & Vault Toggle -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-[11px] font-bold text-slate-300 mb-1.5">Billing &amp; Access Mode</label>
+                <select name="dramacat_access_mode" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:outline-none focus:border-rose-500">
+                    <option value="free" {{ $dcConfig['access_mode'] === 'free' ? 'selected' : '' }}>Free Watch &amp; Free Download (Ads Only)</option>
+                    <option value="vault_vip" {{ $dcConfig['access_mode'] === 'vault_vip' ? 'selected' : '' }}>Free Online + Active Package Required for Vault Downloads</option>
+                    <option value="all_vip" {{ $dcConfig['access_mode'] === 'all_vip' ? 'selected' : '' }}>Active Package Required for Online Watch &amp; Downloads</option>
+                </select>
+            </div>
+            <label class="flex items-center justify-between px-4 py-3 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                <div>
+                    <span class="text-xs font-bold text-white block">Enable Offline Vault &amp; Downloads</span>
+                    <span class="text-[11px] text-slate-400">Turn OFF to hide Vault tab &amp; downloads (Online Watch Only)</span>
+                </div>
+                <input type="checkbox" name="dramacat_vault_enabled" value="1" {{ $dcConfig['vault_enabled'] ? 'checked' : '' }} class="w-4 h-4 accent-rose-500 rounded">
+            </label>
+        </div>
+
+        <!-- Row 2: Packages & Pricing -->
+        <div class="pt-2 border-t border-white/10 space-y-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Packages &amp; Pricing</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Package Display Name</label>
+                    <input type="text" name="dramacat_package_name" value="{{ $dcConfig['package_name'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Currency</label>
+                    <input type="text" name="dramacat_sub_currency" value="{{ $dcConfig['currency'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Weekly Pass Price (7 Days)</label>
+                    <input type="number" step="1" name="dramacat_sub_price_week" value="{{ $dcConfig['price_week'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Monthly Pass Price (30 Days)</label>
+                    <input type="number" step="1" name="dramacat_sub_price_month" value="{{ $dcConfig['price_month'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                    <span class="text-xs font-bold text-white">Enable Weekly Plan (7 Days)</span>
+                    <input type="checkbox" name="dramacat_sub_week_enabled" value="1" {{ $dcConfig['week_enabled'] ? 'checked' : '' }} class="w-4 h-4 accent-amber-500 rounded">
+                </label>
+                <label class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                    <span class="text-xs font-bold text-white">Enable Monthly Plan (30 Days)</span>
+                    <input type="checkbox" name="dramacat_sub_month_enabled" value="1" {{ $dcConfig['month_enabled'] ? 'checked' : '' }} class="w-4 h-4 accent-amber-500 rounded">
+                </label>
+            </div>
+        </div>
+
+        <!-- Row 3: Payment Gateways for DramaCat -->
+        <div class="pt-2 border-t border-white/10 space-y-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300">Active Payment Gateways (DramaCat)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                    <span class="text-xs font-bold text-white">Safaricom M-Pesa</span>
+                    <input type="checkbox" name="dramacat_gateway_mpesa_enabled" value="1" {{ $dcConfig['gateway_mpesa'] ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+                <label class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                    <span class="text-xs font-bold text-white">PayHero STK</span>
+                    <input type="checkbox" name="dramacat_gateway_payhero_enabled" value="1" {{ $dcConfig['gateway_payhero'] ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+                <label class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer">
+                    <span class="text-xs font-bold text-white">Flutterwave</span>
+                    <input type="checkbox" name="dramacat_gateway_flutterwave_enabled" value="1" {{ $dcConfig['gateway_flutterwave'] ? 'checked' : '' }} class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+            </div>
+        </div>
+
+        <!-- Row 4: OTA Version & AdMob IDs -->
+        <div class="pt-2 border-t border-white/10 space-y-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-sky-300">OTA Version Control &amp; Dedicated AdMob IDs</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Latest Version</label>
+                    <input type="text" name="dramacat_latest_app_version" value="{{ $dcConfig['latest_version'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">Min Version</label>
+                    <input type="text" name="dramacat_min_app_version" value="{{ $dcConfig['min_version'] }}" class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <label class="flex items-center justify-between px-4 py-2 rounded-xl bg-white/[0.03] border border-white/10 cursor-pointer self-end">
+                    <span class="text-xs font-bold text-white">Force OTA Update</span>
+                    <input type="checkbox" name="dramacat_force_update" value="1" {{ $dcConfig['force_update'] ? 'checked' : '' }} class="w-4 h-4 accent-sky-500 rounded">
+                </label>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">AdMob Banner ID</label>
+                    <input type="text" name="dramacat_admob_banner_id" value="{{ $dcConfig['admob_banner_id'] }}" placeholder="ca-app-pub-..." class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">AdMob Interstitial ID</label>
+                    <input type="text" name="dramacat_admob_interstitial_id" value="{{ $dcConfig['admob_interstitial_id'] }}" placeholder="ca-app-pub-..." class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">AdMob Rewarded ID</label>
+                    <input type="text" name="dramacat_admob_rewarded_id" value="{{ $dcConfig['admob_rewarded_id'] }}" placeholder="ca-app-pub-..." class="w-full bg-[#0D0F17] border border-white/10 rounded-xl px-3 py-2 text-xs text-slate-100 font-mono">
+                </div>
+            </div>
+        </div>
+    </form>
+    @endif
 
     <!-- RECENT DRAMACAT DEVICES -->
     <div class="p-5 sm:p-6 rounded-3xl glass-panel border border-white/10 space-y-4">

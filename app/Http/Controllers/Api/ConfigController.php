@@ -33,12 +33,27 @@ class ConfigController extends Controller
             ? AppSetting::get("admob_ios_rewarded_id", "ca-app-pub-3940256099942544/1712485313")
             : AppSetting::get("admob_android_rewarded_id", "ca-app-pub-3940256099942544/5224354917");
 
-        $currency = (string)AppSetting::get("vault_subscription_currency", "KES");
-        $packageName = (string)AppSetting::get("vault_subscription_package_name", "MovieCat Vault VIP");
-        $priceWeek = (float)AppSetting::get("vault_sub_price_week", 50);
-        $priceMonth = (float)AppSetting::get("vault_sub_price_month", 100);
-        $weekEnabled = (bool)AppSetting::get("vault_sub_week_enabled", true);
-        $monthEnabled = (bool)AppSetting::get("vault_sub_month_enabled", true);
+        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: $request->query("app_id") ?: "moviecat")));
+        $isDramaCat = ($appId === "dramacat");
+
+        $currency = $isDramaCat
+            ? (string)AppSetting::get("dramacat_sub_currency", AppSetting::get("vault_subscription_currency", "KES"))
+            : (string)AppSetting::get("vault_subscription_currency", "KES");
+        $packageName = $isDramaCat
+            ? (string)AppSetting::get("dramacat_package_name", "DramaCat VIP Pass")
+            : (string)AppSetting::get("vault_subscription_package_name", "MovieCat Vault VIP");
+        $priceWeek = $isDramaCat
+            ? (float)AppSetting::get("dramacat_sub_price_week", AppSetting::get("vault_sub_price_week", 50))
+            : (float)AppSetting::get("vault_sub_price_week", 50);
+        $priceMonth = $isDramaCat
+            ? (float)AppSetting::get("dramacat_sub_price_month", AppSetting::get("vault_sub_price_month", 100))
+            : (float)AppSetting::get("vault_sub_price_month", 100);
+        $weekEnabled = $isDramaCat
+            ? (bool)AppSetting::get("dramacat_sub_week_enabled", true)
+            : (bool)AppSetting::get("vault_sub_week_enabled", true);
+        $monthEnabled = $isDramaCat
+            ? (bool)AppSetting::get("dramacat_sub_month_enabled", true)
+            : (bool)AppSetting::get("vault_sub_month_enabled", true);
 
         $plans = [];
         if ($weekEnabled) {
@@ -83,6 +98,17 @@ class ConfigController extends Controller
         $activeSub = Subscription::getActiveFor($deviceId, $username);
         $detectedCountry = DeviceController::resolveCountryCodeForRequest($request);
         $gateways = DeviceController::resolveGatewaysForCountry($detectedCountry);
+        if ($isDramaCat) {
+            $dcGwAllowed = [
+                'mpesa' => (bool)AppSetting::get('dramacat_gateway_mpesa_enabled', AppSetting::get('gateway_mpesa_enabled', true)),
+                'payhero' => (bool)AppSetting::get('dramacat_gateway_payhero_enabled', AppSetting::get('gateway_payhero_enabled', true)),
+                'flutterwave' => (bool)AppSetting::get('dramacat_gateway_flutterwave_enabled', AppSetting::get('gateway_flutterwave_enabled', true)),
+            ];
+            $filteredGw = array_values(array_filter($gateways, fn ($g) => $dcGwAllowed[$g['id'] ?? ''] ?? true));
+            if (!empty($filteredGw)) {
+                $gateways = $filteredGw;
+            }
+        }
 
         if ($detectedCountry === 'KE' && AppSetting::get("gateway_mpesa_enabled", true) && !$activeSub && (bool)AppSetting::get("vault_subscription_enabled", false)) {
             app()->terminating(function () {
@@ -91,9 +117,6 @@ class ConfigController extends Controller
                 } catch (\Throwable) {}
             });
         }
-
-        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: $request->query("app_id") ?: "moviecat")));
-        $isDramaCat = ($appId === "dramacat");
 
         $dcBanner = trim((string)AppSetting::get("dramacat_admob_banner_id", ""));
         $dcInterstitial = trim((string)AppSetting::get("dramacat_admob_interstitial_id", ""));

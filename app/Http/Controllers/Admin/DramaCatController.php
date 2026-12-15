@@ -8,6 +8,8 @@ use App\Models\Device;
 use App\Models\DownloadEvent;
 use App\Models\Subscription;
 use App\Models\WatchProgress;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
@@ -235,6 +237,26 @@ class DramaCatController extends Controller
         }
 
         $admobConfigured = trim((string)AppSetting::get('dramacat_admob_banner_id', '')) !== '';
+        $dcConfig = [
+            'access_mode' => (string)AppSetting::get('dramacat_access_mode', 'vault_vip'),
+            'vault_enabled' => (bool)AppSetting::get('dramacat_vault_enabled', true),
+            'package_name' => (string)AppSetting::get('dramacat_package_name', 'DramaCat VIP Pass'),
+            'currency' => (string)AppSetting::get('dramacat_sub_currency', AppSetting::get('vault_subscription_currency', 'KES')),
+            'price_week' => AppSetting::get('dramacat_sub_price_week', AppSetting::get('vault_sub_price_week', 50)),
+            'price_month' => AppSetting::get('dramacat_sub_price_month', AppSetting::get('vault_sub_price_month', 100)),
+            'week_enabled' => (bool)AppSetting::get('dramacat_sub_week_enabled', true),
+            'month_enabled' => (bool)AppSetting::get('dramacat_sub_month_enabled', true),
+            'gateway_mpesa' => (bool)AppSetting::get('dramacat_gateway_mpesa_enabled', AppSetting::get('gateway_mpesa_enabled', true)),
+            'gateway_payhero' => (bool)AppSetting::get('dramacat_gateway_payhero_enabled', AppSetting::get('gateway_payhero_enabled', true)),
+            'gateway_flutterwave' => (bool)AppSetting::get('dramacat_gateway_flutterwave_enabled', AppSetting::get('gateway_flutterwave_enabled', true)),
+            'latest_version' => (string)AppSetting::get('dramacat_latest_app_version', '1.0.0'),
+            'min_version' => (string)AppSetting::get('dramacat_min_app_version', '1.0.0'),
+            'force_update' => (bool)AppSetting::get('dramacat_force_update', false),
+            'update_url' => (string)AppSetting::get('dramacat_app_update_url', 'https://play.google.com/store/apps/details?id=com.dramacat.app'),
+            'admob_banner_id' => (string)AppSetting::get('dramacat_admob_banner_id', ''),
+            'admob_interstitial_id' => (string)AppSetting::get('dramacat_admob_interstitial_id', ''),
+            'admob_rewarded_id' => (string)AppSetting::get('dramacat_admob_rewarded_id', ''),
+        ];
 
         return view('admin.dramacat', compact(
             'stats',
@@ -245,7 +267,38 @@ class DramaCatController extends Controller
             'recentTransactions',
             'recentStreams',
             'vaultSubEnabled',
-            'admobConfigured'
+            'admobConfigured',
+            'dcConfig'
         ));
+    }
+
+    public function updateSettings(Request $request): RedirectResponse
+    {
+        if ($request->filled('dramacat_access_mode') && in_array($request->input('dramacat_access_mode'), ['free', 'vault_vip', 'all_vip'], true)) {
+            AppSetting::set('dramacat_access_mode', $request->input('dramacat_access_mode'), 'dramacat');
+        }
+        AppSetting::set('dramacat_vault_enabled', (bool)$request->has('dramacat_vault_enabled'), 'dramacat');
+
+        if ($request->filled('dramacat_package_name')) AppSetting::set('dramacat_package_name', trim($request->input('dramacat_package_name')), 'dramacat');
+        if ($request->filled('dramacat_sub_currency')) AppSetting::set('dramacat_sub_currency', strtoupper(trim($request->input('dramacat_sub_currency'))), 'dramacat');
+        if ($request->filled('dramacat_sub_price_week')) AppSetting::set('dramacat_sub_price_week', max(1, (float)$request->input('dramacat_sub_price_week')), 'dramacat');
+        if ($request->filled('dramacat_sub_price_month')) AppSetting::set('dramacat_sub_price_month', max(1, (float)$request->input('dramacat_sub_price_month')), 'dramacat');
+        AppSetting::set('dramacat_sub_week_enabled', (bool)$request->has('dramacat_sub_week_enabled'), 'dramacat');
+        AppSetting::set('dramacat_sub_month_enabled', (bool)$request->has('dramacat_sub_month_enabled'), 'dramacat');
+
+        AppSetting::set('dramacat_gateway_mpesa_enabled', (bool)$request->has('dramacat_gateway_mpesa_enabled'), 'dramacat');
+        AppSetting::set('dramacat_gateway_payhero_enabled', (bool)$request->has('dramacat_gateway_payhero_enabled'), 'dramacat');
+        AppSetting::set('dramacat_gateway_flutterwave_enabled', (bool)$request->has('dramacat_gateway_flutterwave_enabled'), 'dramacat');
+
+        if ($request->filled('dramacat_latest_app_version')) AppSetting::set('dramacat_latest_app_version', trim($request->input('dramacat_latest_app_version')), 'dramacat');
+        if ($request->filled('dramacat_min_app_version')) AppSetting::set('dramacat_min_app_version', trim($request->input('dramacat_min_app_version')), 'dramacat');
+        AppSetting::set('dramacat_force_update', (bool)$request->has('dramacat_force_update'), 'dramacat');
+        if ($request->filled('dramacat_app_update_url')) AppSetting::set('dramacat_app_update_url', trim($request->input('dramacat_app_update_url')), 'dramacat');
+
+        if ($request->has('dramacat_admob_banner_id')) AppSetting::set('dramacat_admob_banner_id', trim((string)$request->input('dramacat_admob_banner_id')), 'dramacat');
+        if ($request->has('dramacat_admob_interstitial_id')) AppSetting::set('dramacat_admob_interstitial_id', trim((string)$request->input('dramacat_admob_interstitial_id')), 'dramacat');
+        if ($request->has('dramacat_admob_rewarded_id')) AppSetting::set('dramacat_admob_rewarded_id', trim((string)$request->input('dramacat_admob_rewarded_id')), 'dramacat');
+
+        return back()->with('success', 'DramaCat configuration saved and broadcast to all connected DramaCat devices.');
     }
 }

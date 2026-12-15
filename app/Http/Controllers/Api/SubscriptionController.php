@@ -159,22 +159,30 @@ class SubscriptionController extends Controller
             ], 400);
         }
 
+        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: ($request->input("app_id") ?? "moviecat"))));
+        $isDramaCat = ($appId === "dramacat");
+
         $plan = $validated["plan"] ?? "month";
-        $currency = (string)AppSetting::get("vault_subscription_currency", "KES");
+        $currency = $isDramaCat
+            ? (string)AppSetting::get("dramacat_sub_currency", AppSetting::get("vault_subscription_currency", "KES"))
+            : (string)AppSetting::get("vault_subscription_currency", "KES");
         if ($plan === "week") {
-            $price = (float)AppSetting::get("vault_sub_price_week", 50);
+            $price = $isDramaCat
+                ? (float)AppSetting::get("dramacat_sub_price_week", AppSetting::get("vault_sub_price_week", 50))
+                : (float)AppSetting::get("vault_sub_price_week", 50);
             $periodDays = 7;
             $packageId = "vault_vip_week";
         } else {
-            $price = (float)AppSetting::get("vault_sub_price_month", 100);
+            $price = $isDramaCat
+                ? (float)AppSetting::get("dramacat_sub_price_month", AppSetting::get("vault_sub_price_month", 100))
+                : (float)AppSetting::get("vault_sub_price_month", 100);
             $periodDays = 30;
             $packageId = "vault_vip_month";
         }
-        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: ($request->input("app_id") ?? "moviecat"))));
         $subAppAttr = \Illuminate\Support\Facades\Schema::hasColumn("subscriptions", "app_id")
             ? ["app_id" => $appId]
             : [];
-        $reference = ($appId === "dramacat" ? "DC_" : "MC_") . strtoupper(Str::random(6)) . "_" . (int)(microtime(true) * 1000);
+        $reference = ($isDramaCat ? "DC_" : "MC_") . strtoupper(Str::random(6)) . "_" . (int)(microtime(true) * 1000);
 
         // 1. M-Pesa Direct STK Push (Instant non-blocking response + immediate background dispatch)
         if ($gateway === "mpesa") {
