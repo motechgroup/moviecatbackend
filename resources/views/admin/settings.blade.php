@@ -680,6 +680,25 @@
                 </div>
             </div>
 
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat Billing &amp; Access Mode (Weekly / Monthly Pass)</label>
+                    @php $dcMode = $settings['dramacat_access_mode'] ?? 'vault_vip'; @endphp
+                    <select name="dramacat_access_mode" class="field-input">
+                        <option value="free" {{ $dcMode === 'free' ? 'selected' : '' }}>Free Watch &amp; Free Download (Ads Only)</option>
+                        <option value="vault_vip" {{ $dcMode === 'vault_vip' ? 'selected' : '' }}>Free Online + Active Package Required for Vault Downloads</option>
+                        <option value="all_vip" {{ $dcMode === 'all_vip' ? 'selected' : '' }}>Active Package Required for Online Watch &amp; Downloads</option>
+                    </select>
+                </div>
+                <label class="toggle-row self-end">
+                    <div>
+                        <span class="text-xs font-bold text-white block">Enable DramaCat Offline Vault</span>
+                        <span class="text-[11px] text-slate-400">Turn OFF to hide Vault &amp; downloads (Online Watch Only)</span>
+                    </div>
+                    <input type="checkbox" name="dramacat_vault_enabled" value="1" {{ ($settings['dramacat_vault_enabled'] ?? true) ? 'checked' : '' }} class="w-4 h-4 accent-teal-500 rounded">
+                </label>
+            </div>
+
             <label class="toggle-row">
                 <div>
                     <span class="text-xs font-bold text-white block">Force In-App OTA Update (DramaCat)</span>

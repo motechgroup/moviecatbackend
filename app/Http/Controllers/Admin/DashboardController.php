@@ -2260,6 +2260,8 @@ class DashboardController extends Controller
             'dramacat_admob_banner_id' => (string)AppSetting::get('dramacat_admob_banner_id', ''),
             'dramacat_admob_interstitial_id' => (string)AppSetting::get('dramacat_admob_interstitial_id', ''),
             'dramacat_admob_rewarded_id' => (string)AppSetting::get('dramacat_admob_rewarded_id', ''),
+            'dramacat_access_mode' => (string)AppSetting::get('dramacat_access_mode', 'vault_vip'),
+            'dramacat_vault_enabled' => (bool)AppSetting::get('dramacat_vault_enabled', true),
         ];
 
         $otaRollout = $this->getOtaRolloutMetrics();
@@ -2297,6 +2299,10 @@ class DashboardController extends Controller
         if ($request->has('dramacat_admob_banner_id')) AppSetting::set('dramacat_admob_banner_id', trim((string)$request->input('dramacat_admob_banner_id')), 'dramacat');
         if ($request->has('dramacat_admob_interstitial_id')) AppSetting::set('dramacat_admob_interstitial_id', trim((string)$request->input('dramacat_admob_interstitial_id')), 'dramacat');
         if ($request->has('dramacat_admob_rewarded_id')) AppSetting::set('dramacat_admob_rewarded_id', trim((string)$request->input('dramacat_admob_rewarded_id')), 'dramacat');
+        if ($request->filled('dramacat_access_mode') && in_array($request->input('dramacat_access_mode'), ['free', 'vault_vip', 'all_vip'], true)) {
+            AppSetting::set('dramacat_access_mode', $request->input('dramacat_access_mode'), 'dramacat');
+        }
+        AppSetting::set('dramacat_vault_enabled', (bool)$request->has('dramacat_vault_enabled'), 'dramacat');
         AppSetting::set('maintenance_mode', (bool)$request->has('maintenance_mode'), 'general');
         if ($request->filled('maintenance_message')) AppSetting::set('maintenance_message', trim($request->input('maintenance_message')), 'general');
         AppSetting::set('feature_downloads_enabled', (bool)$request->has('feature_downloads_enabled'), 'features');

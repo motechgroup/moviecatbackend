@@ -103,6 +103,12 @@ class ConfigController extends Controller
         $effectiveInterstitialId = ($isDramaCat && $dcInterstitial !== "") ? $dcInterstitial : $interstitialId;
         $effectiveRewardedId = ($isDramaCat && $dcRewarded !== "") ? $dcRewarded : $rewardedId;
 
+        $dcAccessMode = (string)AppSetting::get("dramacat_access_mode", "vault_vip");
+        if (!in_array($dcAccessMode, ["free", "vault_vip", "all_vip"], true)) {
+            $dcAccessMode = "vault_vip";
+        }
+        $dcVaultEnabled = (bool)AppSetting::get("dramacat_vault_enabled", true);
+
         return response()->json([
             "success" => true,
             "app" => [
@@ -175,9 +181,13 @@ class ConfigController extends Controller
                 ];
             })(),
             "features" => [
-                "downloads" => (bool)AppSetting::get("feature_downloads_enabled", true),
+                "downloads" => $isDramaCat
+                    ? $dcVaultEnabled
+                    : (bool)AppSetting::get("feature_downloads_enabled", true),
                 "resumeModal" => (bool)AppSetting::get("feature_resume_modal_enabled", true),
-                "bulkDownload" => AppSetting::get("feature_bulk_download", true),
+                "bulkDownload" => $isDramaCat
+                    ? $dcVaultEnabled
+                    : AppSetting::get("feature_bulk_download", true),
                 "similarSeries" => AppSetting::get("feature_similar_series", true),
                 "cloudSync" => AppSetting::get("feature_cloud_sync", true),
             ],
@@ -216,9 +226,17 @@ class ConfigController extends Controller
                 ];
             })(),
             "subscription" => [
-                "enabled" => (bool)AppSetting::get("vault_subscription_enabled", false),
+                "enabled" => $isDramaCat
+                    ? ($dcAccessMode !== "free")
+                    : (bool)AppSetting::get("vault_subscription_enabled", false),
+                "access_mode" => $isDramaCat
+                    ? $dcAccessMode
+                    : ((bool)AppSetting::get("vault_subscription_enabled", false) ? "vault_vip" : "free"),
+                "vault_enabled" => $isDramaCat
+                    ? $dcVaultEnabled
+                    : (bool)AppSetting::get("feature_downloads_enabled", true),
                 "detected_country" => $detectedCountry,
-                "package_name" => $packageName,
+                "package_name" => $isDramaCat ? "DramaCat VIP Pass" : $packageName,
                 "currency" => $currency,
                 "plans" => $plans,
                 "package" => $plans[count($plans) - 1],

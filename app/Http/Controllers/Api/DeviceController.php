@@ -180,9 +180,19 @@ class DeviceController extends Controller
 
         $adsEnabled = (bool)AppSetting::get('ads_enabled', true);
         $movieCatAdsEnabled = (bool)AppSetting::get('moviecat_ads_enabled', true);
-        $downloadsEnabled = (bool)AppSetting::get('feature_downloads_enabled', true);
+        $isDramaCat = ($appId === 'dramacat');
+        $dcAccessMode = (string)AppSetting::get('dramacat_access_mode', 'vault_vip');
+        if (!in_array($dcAccessMode, ['free', 'vault_vip', 'all_vip'], true)) {
+            $dcAccessMode = 'vault_vip';
+        }
+        $dcVaultEnabled = (bool)AppSetting::get('dramacat_vault_enabled', true);
+        $downloadsEnabled = $isDramaCat
+            ? $dcVaultEnabled
+            : (bool)AppSetting::get('feature_downloads_enabled', true);
 
-        $vaultSubEnabled = (bool)AppSetting::get('vault_subscription_enabled', false);
+        $vaultSubEnabled = $isDramaCat
+            ? ($dcAccessMode !== 'free')
+            : (bool)AppSetting::get('vault_subscription_enabled', false);
         $activeSub = Subscription::getActiveFor($deviceId, $deviceUsername);
 
         $gateways = self::resolveGatewaysForCountry($countryCode ?: 'KE');
@@ -215,6 +225,8 @@ class DeviceController extends Controller
             ],
             'subscription' => [
                 'enabled' => $vaultSubEnabled,
+                'access_mode' => $isDramaCat ? $dcAccessMode : ($vaultSubEnabled ? 'vault_vip' : 'free'),
+                'vault_enabled' => $downloadsEnabled,
                 'is_active' => $activeSub ? true : false,
                 'expires_at' => $activeSub ? $activeSub->expires_at->toIso8601String() : null,
                 'gateways' => $gateways,
