@@ -2252,6 +2252,14 @@ class DashboardController extends Controller
             })(),
             'flutterwave_secret_hash' => AppSetting::get('flutterwave_secret_hash', ''),
             'flutterwave_live' => (bool)AppSetting::get('flutterwave_live', true),
+            // DramaCat Standalone Shorts App Settings (shares M-Pesa / PayHero / Flutterwave above)
+            'dramacat_latest_app_version' => (string)AppSetting::get('dramacat_latest_app_version', '1.0.0'),
+            'dramacat_min_app_version' => (string)AppSetting::get('dramacat_min_app_version', '1.0.0'),
+            'dramacat_force_update' => (bool)AppSetting::get('dramacat_force_update', false),
+            'dramacat_app_update_url' => (string)AppSetting::get('dramacat_app_update_url', 'https://play.google.com/store/apps/details?id=com.dramacat.app'),
+            'dramacat_admob_banner_id' => (string)AppSetting::get('dramacat_admob_banner_id', ''),
+            'dramacat_admob_interstitial_id' => (string)AppSetting::get('dramacat_admob_interstitial_id', ''),
+            'dramacat_admob_rewarded_id' => (string)AppSetting::get('dramacat_admob_rewarded_id', ''),
         ];
 
         $otaRollout = $this->getOtaRolloutMetrics();
@@ -2282,6 +2290,13 @@ class DashboardController extends Controller
         if ($request->filled('min_version_code')) AppSetting::set('min_version_code', trim($request->input('min_version_code')), 'version');
         if ($request->filled('app_update_url')) AppSetting::set('app_update_url', trim($request->input('app_update_url')), 'version');
         AppSetting::set('force_update', (bool)$request->has('force_update'), 'general');
+        if ($request->filled('dramacat_latest_app_version')) AppSetting::set('dramacat_latest_app_version', trim($request->input('dramacat_latest_app_version')), 'dramacat');
+        if ($request->filled('dramacat_min_app_version')) AppSetting::set('dramacat_min_app_version', trim($request->input('dramacat_min_app_version')), 'dramacat');
+        AppSetting::set('dramacat_force_update', (bool)$request->has('dramacat_force_update'), 'dramacat');
+        if ($request->filled('dramacat_app_update_url')) AppSetting::set('dramacat_app_update_url', trim($request->input('dramacat_app_update_url')), 'dramacat');
+        if ($request->has('dramacat_admob_banner_id')) AppSetting::set('dramacat_admob_banner_id', trim((string)$request->input('dramacat_admob_banner_id')), 'dramacat');
+        if ($request->has('dramacat_admob_interstitial_id')) AppSetting::set('dramacat_admob_interstitial_id', trim((string)$request->input('dramacat_admob_interstitial_id')), 'dramacat');
+        if ($request->has('dramacat_admob_rewarded_id')) AppSetting::set('dramacat_admob_rewarded_id', trim((string)$request->input('dramacat_admob_rewarded_id')), 'dramacat');
         AppSetting::set('maintenance_mode', (bool)$request->has('maintenance_mode'), 'general');
         if ($request->filled('maintenance_message')) AppSetting::set('maintenance_message', trim($request->input('maintenance_message')), 'general');
         AppSetting::set('feature_downloads_enabled', (bool)$request->has('feature_downloads_enabled'), 'features');

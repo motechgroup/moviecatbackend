@@ -45,6 +45,7 @@ class DeviceController extends Controller
     public function heartbeat(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'app_id' => 'nullable|string|max:32',
             'device_id' => 'required|string|max:128',
             'username' => 'nullable|string|max:64',
             'platform' => 'nullable|string|max:32',
@@ -56,6 +57,9 @@ class DeviceController extends Controller
             'city' => 'nullable|string|max:64',
             'timezone' => 'nullable|string|max:64',
         ]);
+
+        $appId = strtolower(trim((string)($request->header('X-App-Id') ?: ($validated['app_id'] ?? 'moviecat'))));
+        $brandPrefix = ($appId === 'dramacat') ? 'DramaCat #' : 'MovieCat #';
 
         $deviceId = $validated['device_id'];
         $username = $validated['username'] ?? null;
@@ -124,7 +128,7 @@ class DeviceController extends Controller
             $device = Device::where('device_id', $deviceId)->first();
 
             if ($device) {
-                $finalUsername = !empty($username) ? $username : ($device->username ?: 'MovieCat #' . strtoupper(substr(md5($deviceId), 0, 4)));
+                $finalUsername = !empty($username) ? $username : ($device->username ?: $brandPrefix . strtoupper(substr(md5($deviceId), 0, 4)));
                 $device->update([
                     'username' => $finalUsername,
                     'platform' => $validated['platform'] ?? $device->platform,
@@ -142,7 +146,7 @@ class DeviceController extends Controller
                 ]);
                 $deviceUsername = $finalUsername;
             } else {
-                $finalUsername = !empty($username) ? $username : 'MovieCat #' . strtoupper(substr(md5($deviceId), 0, 4));
+                $finalUsername = !empty($username) ? $username : $brandPrefix . strtoupper(substr(md5($deviceId), 0, 4));
                 $device = Device::create([
                     'device_id' => $deviceId,
                     'username' => $finalUsername,

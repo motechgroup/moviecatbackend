@@ -92,16 +92,38 @@ class ConfigController extends Controller
             });
         }
 
+        $appId = strtolower(trim((string)($request->header("X-App-Id") ?: $request->query("app_id") ?: "moviecat")));
+        $isDramaCat = ($appId === "dramacat");
+
+        $dcBanner = trim((string)AppSetting::get("dramacat_admob_banner_id", ""));
+        $dcInterstitial = trim((string)AppSetting::get("dramacat_admob_interstitial_id", ""));
+        $dcRewarded = trim((string)AppSetting::get("dramacat_admob_rewarded_id", ""));
+
+        $effectiveBannerId = ($isDramaCat && $dcBanner !== "") ? $dcBanner : $bannerId;
+        $effectiveInterstitialId = ($isDramaCat && $dcInterstitial !== "") ? $dcInterstitial : $interstitialId;
+        $effectiveRewardedId = ($isDramaCat && $dcRewarded !== "") ? $dcRewarded : $rewardedId;
+
         return response()->json([
             "success" => true,
             "app" => [
-                "name" => "MovieCat",
-                "version" => (string)AppSetting::get("latest_app_version", "3.0.0"),
+                "id" => $isDramaCat ? "dramacat" : "moviecat",
+                "name" => $isDramaCat ? "DramaCat" : "MovieCat",
+                "version" => $isDramaCat
+                    ? (string)AppSetting::get("dramacat_latest_app_version", "1.0.0")
+                    : (string)AppSetting::get("latest_app_version", "3.0.0"),
                 "versionCode" => (int)AppSetting::get("latest_version_code", (int)AppSetting::get("min_version_code", 1)),
-                "minVersion" => (string)AppSetting::get("min_app_version", "1.0.0"),
+                "minVersion" => $isDramaCat
+                    ? (string)AppSetting::get("dramacat_min_app_version", "1.0.0")
+                    : (string)AppSetting::get("min_app_version", "1.0.0"),
                 "minVersionCode" => (int)AppSetting::get("min_version_code", 1),
-                "forceUpdate" => (bool)AppSetting::get("force_update", false),
-                "updateUrl" => (function () {
+                "forceUpdate" => $isDramaCat
+                    ? (bool)AppSetting::get("dramacat_force_update", false)
+                    : (bool)AppSetting::get("force_update", false),
+                "updateUrl" => (function () use ($isDramaCat) {
+                    if ($isDramaCat) {
+                        $u = (string)AppSetting::get("dramacat_app_update_url", "https://play.google.com/store/apps/details?id=com.dramacat.app");
+                        return !empty($u) ? $u : "https://play.google.com/store/apps/details?id=com.dramacat.app";
+                    }
                     $u = (string)AppSetting::get("app_update_url", "https://play.google.com/store/apps/details?id=com.moviecat.app");
                     if (empty($u) || str_contains($u, "moviecat.djstube.com") || str_contains($u, "lindrapp.top")) {
                         return "https://play.google.com/store/apps/details?id=com.moviecat.app";
@@ -115,9 +137,9 @@ class ConfigController extends Controller
                 "enabled" => (bool)AppSetting::get("ads_enabled", true),
                 "admobBannersEnabled" => (bool)AppSetting::get("ads_enabled", true),
                 "systemBannersEnabled" => (bool)AppSetting::get("moviecat_ads_enabled", true),
-                "bannerId" => $bannerId,
-                "interstitialId" => $interstitialId,
-                "rewardedId" => $rewardedId,
+                "bannerId" => $effectiveBannerId,
+                "interstitialId" => $effectiveInterstitialId,
+                "rewardedId" => $effectiveRewardedId,
                 "interstitialFrequency" => AppSetting::get("interstitial_frequency", 4),
                 "bannerInterval" => AppSetting::get("banner_interval", 30),
             ],

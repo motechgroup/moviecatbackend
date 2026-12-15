@@ -653,6 +653,57 @@
             </div>
         </div>
 
+        <!-- 4. DRAMACAT STANDALONE SHORTS APP (X-App-Id: dramacat) -->
+        <div class="settings-card space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
+                <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-white">DramaCat Standalone Shorts App</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Shares your M-Pesa, PayHero &amp; Flutterwave gateways above while keeping separate AdMob IDs and OTA version control via <code class="text-teal-300">X-App-Id: dramacat</code>.</p>
+                </div>
+                <span class="text-[11px] font-bold px-3 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                    SHORTS APP
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat Latest Version</label>
+                    <input type="text" name="dramacat_latest_app_version" value="{{ $settings['dramacat_latest_app_version'] ?? '1.0.0' }}" placeholder="1.0.0" class="field-input font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat Min Version</label>
+                    <input type="text" name="dramacat_min_app_version" value="{{ $settings['dramacat_min_app_version'] ?? '1.0.0' }}" placeholder="1.0.0" class="field-input font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat Play Store URL</label>
+                    <input type="url" name="dramacat_app_update_url" value="{{ $settings['dramacat_app_update_url'] ?? 'https://play.google.com/store/apps/details?id=com.dramacat.app' }}" placeholder="https://play.google.com/store/apps/details?id=com.dramacat.app" class="field-input font-mono">
+                </div>
+            </div>
+
+            <label class="toggle-row">
+                <div>
+                    <span class="text-xs font-bold text-white block">Force In-App OTA Update (DramaCat)</span>
+                    <span class="text-[11px] text-slate-400">Only affects DramaCat installs below DramaCat Latest Version</span>
+                </div>
+                <input type="checkbox" name="dramacat_force_update" value="1" {{ ($settings['dramacat_force_update'] ?? false) ? 'checked' : '' }} class="w-4 h-4 accent-teal-500 rounded">
+            </label>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat AdMob Banner ID</label>
+                    <input type="text" name="dramacat_admob_banner_id" value="{{ $settings['dramacat_admob_banner_id'] ?? '' }}" placeholder="ca-app-pub-..." class="field-input font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat AdMob Interstitial ID</label>
+                    <input type="text" name="dramacat_admob_interstitial_id" value="{{ $settings['dramacat_admob_interstitial_id'] ?? '' }}" placeholder="ca-app-pub-..." class="field-input font-mono">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-400 mb-1">DramaCat AdMob Rewarded ID</label>
+                    <input type="text" name="dramacat_admob_rewarded_id" value="{{ $settings['dramacat_admob_rewarded_id'] ?? '' }}" placeholder="ca-app-pub-..." class="field-input font-mono">
+                </div>
+            </div>
+        </div>
+
         <!-- Sticky Bottom Save Bar -->
         <div class="sticky-save-bar">
             <span class="text-xs text-slate-300">Changes broadcast immediately to all connected mobile devices.</span>
